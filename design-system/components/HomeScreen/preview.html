@@ -1,0 +1,164 @@
+<!-- @dsCard group="Экраны" height=980 width=940 subtitle="Главный экран в двух темах: вкладки «Статистика» и «Обучение», лист дня, новая игра по уровню и серия. «Продолжить» открывает игру, стрелка возвращает" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HomeScreen — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>
+  body { background-color: var(--kasumi); }
+  .stage { display: grid; grid-template-columns: repeat(2, auto); justify-content: center; gap: 48px; padding: 40px 24px 32px; }
+  .shot { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 0; }
+  /* the phone carries its own theme; the caption stays in the page's */
+  .device { padding: 9px; border: var(--stroke-cell) solid var(--sen); border-radius: 64px; background-color: var(--kami-ban); }
+  .screen { position: relative; display: flex; flex-direction: column; width: 390px; height: 844px; border-radius: 55px; overflow: hidden; background-color: var(--kami); box-shadow: 0 0 0 1px var(--kage); }
+  .inset { flex: none; height: 50px; }
+  .app { flex: 1; min-height: 0; display: flex; }
+  .home { flex: none; display: flex; align-items: center; justify-content: center; height: 30px; }
+  .home::after { content: ""; width: 134px; height: 4px; background-color: var(--sumi); }
+  .caption { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--usuzumi); }
+  .caption b { font-weight: 500; color: var(--sumi); }
+</style>
+</head>
+<body>
+<div id="root" class="stage"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+
+  var GIVENS   = '300607002007020006060000703000060070000438000010070000509000060200040500800301004';
+  var SOLUTION = '354617892987523146162894753493165278725438619618279435549782361231946587876351924';
+  var ENTRIES  = '004000000000000040100804000400000008720000000600000400040702000031006007070050900';
+  var G = GIVENS.split('').map(Number), SOL = SOLUTION.split('').map(Number);
+  var useState = React.useState, useEffect = React.useEffect;
+
+  function peersOf(i) {
+    var r = (i / 9) | 0, c = i % 9, out = [];
+    for (var j = 0; j < 81; j++) {
+      var r2 = (j / 9) | 0, c2 = j % 9;
+      if (j !== i && (r2 === r || c2 === c || (((r2 / 3) | 0) === ((r / 3) | 0) && ((c2 / 3) | 0) === ((c / 3) | 0)))) out.push(j);
+    }
+    return out;
+  }
+  function fresh() {
+    return { entries: ENTRIES.split('').map(Number), notes: {}, selected: 37,
+             hints: 3, notesMode: false, paused: false, solved: false, history: [] };
+  }
+  function snap(x) { return { entries: x.entries, notes: x.notes }; }
+  /* nothing is checked: the digit stands as it is put; solved when the board matches */
+  function place(s, i, n, viaHint) {
+    var entries = s.entries.slice(); entries[i] = n;
+    var notes = Object.assign({}, s.notes); delete notes[i];
+    peersOf(i).forEach(function (j) { if (notes[j]) notes[j] = notes[j].replace(String(n), ''); });
+    var solved = entries.every(function (v, k) { return (G[k] || v) === SOL[k]; });
+    return Object.assign({}, s, {
+      entries: entries, notes: notes, solved: solved,
+      hints: viaHint ? s.hints - 1 : s.hints,
+      history: s.history.concat([snap(s)])
+    });
+  }
+
+  /* start → game → back to start; the clock runs only while the game is open */
+  function Flow() {
+    var sc = useState('start'), screen = sc[0], go = sc[1];
+    var st = useState(fresh), s = st[0], set = st[1];
+    var t = useState(767), sec = t[0], setSec = t[1];
+    useEffect(function () {
+      if (screen !== 'game' || s.paused || s.solved) return;
+      var id = setInterval(function () { setSec(function (x) { return x + 1; }); }, 1000);
+      return function () { clearInterval(id); };
+    }, [screen, s.paused, s.solved]);
+
+    function back() { go('start'); }
+
+    if (screen === 'start') {
+      return h(S.HomeScreen, {
+        day: 4, month: 'Декабрь', weekday: 'Пятница', dateTime: '2026-12-04', dateLabel: 'Пятница, 4 декабря',
+        season: 'Желтеют мандарины', level: 2,
+        state: s.solved ? 'solved' : 'progress', seconds: sec,
+        streak: s.solved ? 13 : 12, solved: s.solved ? 149 : 148, best: s.solved ? Math.min(401, sec) : 401,
+        onPlay: function () { go('game'); }
+      });
+    }
+    if (s.solved) {
+      return h(S.SolvedScreen, {
+        givens: GIVENS, solution: SOLUTION, date: '4 декабря',
+        seconds: sec, hintsUsed: 3 - s.hints,
+        onBack: back,
+        onNew: function () { set(fresh()); setSec(0); }
+      });
+    }
+    return h(S.GameScreen, {
+      givens: GIVENS, entries: s.entries, notes: s.notes, selected: s.selected,
+      level: 2, date: '4 декабря', seconds: sec, paused: s.paused,
+      hints: s.hints, notesMode: s.notesMode, canUndo: s.history.length > 0,
+      onBack: back,
+      onSelect: function (i) { set(function (x) { return Object.assign({}, x, { selected: i }); }); },
+      onPause: function () { set(function (x) { return Object.assign({}, x, { paused: !x.paused }); }); },
+      onNotes: function () { set(function (x) { return Object.assign({}, x, { notesMode: !x.notesMode }); }); },
+      onInput: function (n) {
+        set(function (x) {
+          var i = x.selected;
+          if (i == null || G[i] || x.paused) return x;
+          if (x.notesMode) {
+            if (x.entries[i]) return x;
+            var cur = x.notes[i] || '';
+            var next = cur.indexOf(String(n)) >= 0 ? cur.replace(String(n), '') : (cur + n).split('').sort().join('');
+            var notes = Object.assign({}, x.notes); notes[i] = next;
+            return Object.assign({}, x, { notes: notes, history: x.history.concat([snap(x)]) });
+          }
+          if (x.entries[i] === n) return x;
+          return place(x, i, n, false);
+        });
+      },
+      onErase: function () {
+        set(function (x) {
+          var i = x.selected;
+          if (i == null || G[i] || (!x.entries[i] && !x.notes[i])) return x;
+          var entries = x.entries.slice(); entries[i] = 0;
+          var notes = Object.assign({}, x.notes); delete notes[i];
+          return Object.assign({}, x, { entries: entries, notes: notes, history: x.history.concat([snap(x)]) });
+        });
+      },
+      onUndo: function () {
+        set(function (x) {
+          if (!x.history.length) return x;
+          return Object.assign({}, x, x.history[x.history.length - 1], { history: x.history.slice(0, -1) });
+        });
+      },
+      onHint: function () {
+        set(function (x) {
+          if (x.hints <= 0 || x.paused) return x;
+          var i = x.selected;
+          if (i == null || G[i] || x.entries[i] === SOL[i]) {
+            i = -1;
+            for (var k = 0; k < 81; k++) if (!G[k] && x.entries[k] !== SOL[k]) { i = k; break; }
+            if (i < 0) return x;
+          }
+          return Object.assign(place(x, i, SOL[i], true), { selected: i });
+        });
+      }
+    });
+  }
+
+  function Phone(p) {
+    return h('figure', { className: 'shot' },
+      h('div', { className: 'device', 'data-theme': p.theme },
+        h('div', { className: 'screen' },
+          h('div', { className: 'inset', 'aria-hidden': 'true' }),
+          h('div', { className: 'app' }, p.children),
+          h('div', { className: 'home', 'aria-hidden': 'true' }))),
+      h('figcaption', { className: 'caption' },
+        h('b', { className: 'ui-label' }, p.title),
+        h('span', { className: 'ui-label' }, p.note)));
+  }
+
+  var THEMES = [
+    ['light', 'Бумага', 'тушь на рисовой бумаге'],
+    ['dark', 'Лак', 'белила на чёрном лаке']
+  ];
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, THEMES.map(function (v) {
+    return h(Phone, { key: v[0], theme: v[0], title: v[1], note: v[2] }, h(Flow));
+  })));
+</script>
+</body>
+</html>

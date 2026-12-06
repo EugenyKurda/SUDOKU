@@ -1,0 +1,110 @@
+<!-- @dsCard group="Прототип" page height=1010 width=1060 subtitle="Десять экранов на сетке 5 × 2 в порядке пути: от загрузки до обучения, на русском или английском. Музыка выключается в центре шапки любого из них. Живой путь — в «Прототипе»" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Карта экранов — Судоку</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>
+  body { background-color: var(--kasumi); }
+  .lang { display: flex; justify-content: center; padding: 40px 24px 0; }
+  .lang .sd-seg { width: 264px; }
+  .map { display: grid; grid-template-columns: repeat(5, auto); justify-content: center; gap: 36px 40px; padding: 36px 24px 40px; }
+  .shot { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 0; }
+  /* a 410 × 864 phone at 0.4 */
+  .frame { width: 164px; height: 345.6px; }
+  .device { width: 410px; height: 864px; padding: 9px; box-sizing: border-box; border: var(--stroke-cell) solid var(--sen); border-radius: 64px; background-color: var(--kami-ban); transform: scale(0.4); transform-origin: 0 0; pointer-events: none; }
+  .screen { position: relative; display: flex; flex-direction: column; width: 390px; height: 844px; border-radius: 55px; overflow: hidden; background-color: var(--kami); box-shadow: 0 0 0 1px var(--kage); }
+  .inset { flex: none; height: 50px; }
+  .app { flex: 1; min-height: 0; display: flex; }
+  .home { flex: none; display: flex; align-items: center; justify-content: center; height: 30px; }
+  .home::after { content: ""; width: 134px; height: 4px; background-color: var(--sumi); }
+  .full { position: absolute; inset: 0; display: flex; }
+  .caption { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 164px; color: var(--usuzumi); text-align: center; }
+  .caption b { font-weight: 500; color: var(--sumi); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+  var NOV = { 1: 534, 2: 612, 3: 701, 4: 455, 5: 820, 7: 588, 8: 476, 9: 903, 10: 642, 11: 517, 12: 733, 14: 498, 15: 615,
+    16: 560, 17: 702, 18: 649, 19: 531, 20: 868, 22: 612, 23: 488, 24: 731, 25: 401, 26: 655, 27: 540, 28: 902, 29: 577, 30: 463 };
+  var DEC = { 1: 698, 2: 815, 3: 590 };
+  /* the app's own data in both languages; the words of the screens come from Sudoku.text */
+  var SEASONS = [
+    [10, 1, 'Моросят дожди', 'Light rains fall'], [10, 2, 'Желтеют клёны и плющ', 'Maples and ivy turn yellow'],
+    [10, 7, 'Расцветают камелии', 'Camellias bloom'], [10, 12, 'Земля начинает мёрзнуть', 'The land begins to freeze'],
+    [10, 17, 'Расцветают нарциссы', 'Daffodils bloom'], [10, 22, 'Радуги прячутся', 'Rainbows hide'],
+    [10, 27, 'Северный ветер срывает листья', 'North wind strips the leaves'],
+    [11, 2, 'Желтеют мандарины', 'Mandarins turn yellow'], [11, 7, 'Холодает, приходит зима', 'Cold sets in, winter begins'],
+    [11, 12, 'Медведи уходят в берлоги', 'Bears hide in their dens'], [11, 17, 'Лосось идёт на нерест', 'Salmon swim upstream'],
+    [11, 22, 'Прорастает черноголовка', 'Self-heal sprouts'], [11, 27, 'Олени сбрасывают рога', 'Deer shed their antlers']
+  ];
+  function season(m, d, lang) { var k = lang === 'en' ? 3 : 2, out = ''; SEASONS.forEach(function (s) { if (m > s[0] || (m === s[0] && d >= s[1])) out = s[k]; }); return out; }
+  function shortDay(d, m, lang) { return lang === 'en' ? ['Nov', 'Dec'][m - 10] + ' ' + d : d + ' ' + ['ноя', 'дек'][m - 10]; }
+  function monthDays(m) {
+    var days = {};
+    if (m === 10) {
+      for (var d = 1; d <= 30; d++) days[d] = NOV[d] ? { state: 'solved', seconds: NOV[d] } : { state: 'missed' };
+      days[13] = { state: 'progress', seconds: 312 };
+    } else {
+      for (var k = 1; k <= 3; k++) days[k] = { state: 'solved', seconds: DEC[k] };
+      days[4] = { state: 'progress', seconds: 767 };
+      for (var f = 5; f <= 31; f++) days[f] = { state: 'future' };
+    }
+    return days;
+  }
+  function chartDays(lang) {
+    var out = [];
+    for (var d = 21; d <= 30; d++) out.push({ label: shortDay(d, 10, lang), state: NOV[d] ? 'solved' : 'missed', seconds: NOV[d] });
+    for (var k = 1; k <= 3; k++) out.push({ label: shortDay(k, 11, lang), state: 'solved', seconds: DEC[k] });
+    out.push({ label: shortDay(4, 11, lang), state: 'progress', seconds: 767 });
+    return out;
+  }
+  var LEVELS = [{ level: 1, solved: 52, best: 252 }, { level: 2, solved: 61, best: 401 }, { level: 3, solved: 29, best: 750 }, { level: 4, solved: 6, best: 1445 }];
+  var DAILY_G = '300607002007020006060000703000060070000438000010070000509000060200040500800301004';
+  var DAILY_S = '354617892987523146162894753493165278725438619618279435549782361231946587876351924';
+  var DAILY_E = '004000000000000040100804000400000008720000000600000400040702000031006007070050900';
+
+  /* the app's data in the language of the screens: dates, the season, the chart */
+  function screens(lang) {
+    var T = S.text[lang], date = T.dayMonth(4, 11), now = season(11, 4, lang);
+    return [
+      ['Загрузка', 'печать наливается тушью', h(S.SplashScreen, { animate: false }), true],
+      ['Главный', 'лист дня, новая игра, серия', h(S.HomeScreen, { day: 4, month: T.months[11], weekday: T.weekdays[4], season: now, level: 2, state: 'progress', seconds: 767, streak: 12, solved: 148, best: 252 })],
+      ['Новая игра', 'поле, уровень, время, подсказки', h(S.NewGameScreen, { size: 9, level: 2 })],
+      ['Игра', 'поле, инструменты, клавиши', h(S.GameScreen, { givens: DAILY_G, entries: DAILY_E, selected: 37, level: 2, date: date, seconds: 767, hints: 3 })],
+      ['Решено', 'итоги и следующая партия', h(S.SolvedScreen, { givens: DAILY_G, solution: DAILY_S, date: date, seconds: 1002, hintsUsed: 1 })],
+      ['Не решено', 'время вышло', h(S.OverScreen, { date: date, seconds: 600, filled: 61, total: 81 })],
+      ['Архив', 'головоломки дня по месяцам', h(S.CalendarScreen, { year: 2026, month: 11, days: monthDays(11), today: 4, selected: 4, season: now, canNext: false })],
+      ['Статистика', 'итоги, 14 дней, уровни', h(S.StatsScreen, { solved: 148, streak: 12, bestStreak: 31, best: 252, average: 552, noHints: 64, levels: LEVELS, days: chartDays(lang) })],
+      ['Настройки', 'тема, музыка, язык', h(S.SettingsScreen, { theme: 'system' })],
+      ['Обучение', 'четыре шага на 4 × 4', h(S.TutorialScreen, {})]
+    ];
+  }
+  function ScreenMap() {
+    var st = React.useState('ru'), lang = st[0], setLang = st[1];
+    return h(React.Fragment, null,
+      h('div', { className: 'lang' }, h(S.Segmented, {
+        label: 'Язык экранов', value: lang, onChange: setLang,
+        options: [{ value: 'ru', label: 'Русский' }, { value: 'en', label: 'English' }]
+      })),
+      h(S.Language, { lang: lang }, h('div', { className: 'map' }, screens(lang).map(function (s, i) {
+        return h('figure', { key: i, className: 'shot' },
+          h('div', { className: 'frame' },
+            h('div', { className: 'device', 'aria-hidden': 'true' },
+              h('div', { className: 'screen' },
+                s[3] ? h('div', { className: 'full' }, s[2]) : null,
+                h('div', { className: 'inset' }),
+                h('div', { className: 'app' }, s[3] ? null : s[2]),
+                h('div', { className: 'home' })))),
+          h('figcaption', { className: 'caption' },
+            h('b', { className: 'ui-label' }, (i + 1) + ' · ' + s[0]),
+            h('span', { className: 'ui-label' }, s[1])));
+      }))));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(ScreenMap));
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!-- @dsCard group="Навигация" height=210 width=900 subtitle="Назад и пауза по краям, музыка в центре, с 12 × 12 рядом с ней лупа; уровень и время — по обе стороны оси" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>GameHeader — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>.wrap { display: flex; justify-content: center; gap: 24px; padding: 20px 24px; } .phone { width: 390px; padding-bottom: 16px; background-color: var(--kami); border: var(--stroke-cell) solid var(--kage); }</style>
+</head>
+<body>
+<div id="root" class="wrap"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+
+  function Demo(p) {
+    var s = React.useState({ paused: false, loupe: p.loupe, music: 'on' }), st = s[0], set = s[1];
+    function flip(key, a, b) { return function () { var o = Object.assign({}, st); o[key] = st[key] === a ? b : a; set(o); }; }
+    return h('div', { className: 'phone' }, h(S.GameHeader, Object.assign({}, p.game, {
+      paused: st.paused, loupe: st.loupe, music: st.music,
+      onPause: flip('paused', true, false), onLoupe: flip('loupe', true, false), onMusic: flip('music', 'on', 'off')
+    })));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+    h(Demo, { loupe: false, game: { level: 2, date: '4 декабря', seconds: 767 } }),
+    h(Demo, { loupe: true, game: { size: 16, level: 3, title: 'Новая игра', date: '16 × 16', seconds: 1312 } })));
+</script>
+</body>
+</html>

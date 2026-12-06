@@ -1,0 +1,28 @@
+<!-- @dsCard group="Главный экран" height=240 subtitle="Четыре уровня в равных колонках; глубина — закрашенными квадратами" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LevelPicker — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>.sd-demo { flex-direction: column; align-items: center; }</style>
+</head>
+<body>
+<div id="root" class="sd-demo"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+
+  function Live() {
+    var st = React.useState(3), value = st[0], set = st[1];
+    return h(S.LevelPicker, { value: value, onSelect: set });
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+    h('div', { className: 'sd-demo-item' },
+      h(S.LevelPicker, { label: 'Новая игра' }),
+      h('span', { className: 'sd-demo-cap ui-label' }, 'На главном экране: нажатие сразу начинает игру')),
+    h('div', { className: 'sd-demo-item' },
+      h(Live),
+      h('span', { className: 'sd-demo-cap ui-label' }, 'С выбором: выбранный уровень — инверсия'))));
+</script>
+</body>
+</html>

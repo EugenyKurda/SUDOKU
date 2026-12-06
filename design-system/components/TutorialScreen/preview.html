@@ -1,0 +1,83 @@
+<!-- @dsCard group="Экраны" height=980 width=940 subtitle="Обучение на поле 4 × 4: строка, столбец, квадрат и всё вместе. Шаги отмечены над заголовком. Ответьте цифрой — неверная объясняет, где повтор" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>TutorialScreen — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>
+  body { background-color: var(--kasumi); }
+  .stage { display: grid; grid-template-columns: repeat(2, auto); justify-content: center; gap: 48px; padding: 40px 24px 32px; }
+  .shot { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 0; }
+  /* the phone carries its own theme; the caption stays in the page's */
+  .device { padding: 9px; border: var(--stroke-cell) solid var(--sen); border-radius: 64px; background-color: var(--kami-ban); }
+  .screen { position: relative; display: flex; flex-direction: column; width: 390px; height: 844px; border-radius: 55px; overflow: hidden; background-color: var(--kami); box-shadow: 0 0 0 1px var(--kage); }
+  .inset { flex: none; height: 50px; }
+  .app { flex: 1; min-height: 0; display: flex; }
+  .home { flex: none; display: flex; align-items: center; justify-content: center; height: 30px; }
+  .home::after { content: ""; width: 134px; height: 4px; background-color: var(--sumi); }
+  .caption { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--usuzumi); }
+  .caption b { font-weight: 500; color: var(--sumi); }
+</style>
+</head>
+<body>
+<div id="root" class="stage"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+  var NOV = { 1: 534, 2: 612, 3: 701, 4: 455, 5: 820, 7: 588, 8: 476, 9: 903, 10: 642, 11: 517, 12: 733, 14: 498, 15: 615,
+    16: 560, 17: 702, 18: 649, 19: 531, 20: 868, 22: 612, 23: 488, 24: 731, 25: 401, 26: 655, 27: 540, 28: 902, 29: 577, 30: 463 };
+  var DEC = { 1: 698, 2: 815, 3: 590 };
+  /* the app's own data in both languages; the words of the screens come from Sudoku.text */
+  var SEASONS = [
+    [10, 1, 'Моросят дожди', 'Light rains fall'], [10, 2, 'Желтеют клёны и плющ', 'Maples and ivy turn yellow'],
+    [10, 7, 'Расцветают камелии', 'Camellias bloom'], [10, 12, 'Земля начинает мёрзнуть', 'The land begins to freeze'],
+    [10, 17, 'Расцветают нарциссы', 'Daffodils bloom'], [10, 22, 'Радуги прячутся', 'Rainbows hide'],
+    [10, 27, 'Северный ветер срывает листья', 'North wind strips the leaves'],
+    [11, 2, 'Желтеют мандарины', 'Mandarins turn yellow'], [11, 7, 'Холодает, приходит зима', 'Cold sets in, winter begins'],
+    [11, 12, 'Медведи уходят в берлоги', 'Bears hide in their dens'], [11, 17, 'Лосось идёт на нерест', 'Salmon swim upstream'],
+    [11, 22, 'Прорастает черноголовка', 'Self-heal sprouts'], [11, 27, 'Олени сбрасывают рога', 'Deer shed their antlers']
+  ];
+  function season(m, d, lang) { var k = lang === 'en' ? 3 : 2, out = ''; SEASONS.forEach(function (s) { if (m > s[0] || (m === s[0] && d >= s[1])) out = s[k]; }); return out; }
+  function shortDay(d, m, lang) { return lang === 'en' ? ['Nov', 'Dec'][m - 10] + ' ' + d : d + ' ' + ['ноя', 'дек'][m - 10]; }
+  function monthDays(m) {
+    var days = {};
+    if (m === 10) {
+      for (var d = 1; d <= 30; d++) days[d] = NOV[d] ? { state: 'solved', seconds: NOV[d] } : { state: 'missed' };
+      days[13] = { state: 'progress', seconds: 312 };
+    } else {
+      for (var k = 1; k <= 3; k++) days[k] = { state: 'solved', seconds: DEC[k] };
+      days[4] = { state: 'progress', seconds: 767 };
+      for (var f = 5; f <= 31; f++) days[f] = { state: 'future' };
+    }
+    return days;
+  }
+  function chartDays(lang) {
+    var out = [];
+    for (var d = 21; d <= 30; d++) out.push({ label: shortDay(d, 10, lang), state: NOV[d] ? 'solved' : 'missed', seconds: NOV[d] });
+    for (var k = 1; k <= 3; k++) out.push({ label: shortDay(k, 11, lang), state: 'solved', seconds: DEC[k] });
+    out.push({ label: shortDay(4, 11, lang), state: 'progress', seconds: 767 });
+    return out;
+  }
+  var LEVELS = [{ level: 1, solved: 52, best: 252 }, { level: 2, solved: 61, best: 401 }, { level: 3, solved: 29, best: 750 }, { level: 4, solved: 6, best: 1445 }];
+  function Screen(p) {
+    return h(S.TutorialScreen, { step: p.theme === 'light' ? 0 : 2 });
+  }
+  function Phone(p) {
+    return h('figure', { className: 'shot' },
+      h('div', { className: 'device', 'data-theme': p.theme },
+        h('div', { className: 'screen' },
+          h('div', { className: 'inset', 'aria-hidden': 'true' }),
+          h('div', { className: 'app' }, p.children),
+          h('div', { className: 'home', 'aria-hidden': 'true' }))),
+      h('figcaption', { className: 'caption' },
+        h('b', { className: 'ui-label' }, p.title),
+        h('span', { className: 'ui-label' }, p.note)));
+  }
+
+  var THEMES = [["light", "Бумага", "шаг 1 · строка"], ["dark", "Лак", "шаг 3 · квадрат"]];
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, THEMES.map(function (v) {
+    return h(Phone, { key: v[0], theme: v[0], title: v[1], note: v[2] }, h(Screen, { theme: v[0] }));
+  })));
+</script>
+</body>
+</html>

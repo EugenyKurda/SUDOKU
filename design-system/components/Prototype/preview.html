@@ -1,0 +1,1105 @@
+<!-- @dsCard group="Прототип" page height=960 width=1160 subtitle="Весь путь на одном телефоне: загрузка, главный экран, новая игра, игра, финал, архив, статистика, настройки и обучение. Поле от 4 × 4 до 26 × 26, время и подсказки выбираются в начале каждой партии, а головоломка каждый раз новая; тема и язык — в настройках, музыка — в шапке любого экрана" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Прототип — Судоку</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>
+  body { background-color: var(--kasumi); }
+  /* symmetric stage: the phone on the axis, a panel of equal width on each side */
+  .stage { display: grid; grid-template-columns: 264px auto 264px; justify-content: center; align-items: start; gap: 48px; padding: 40px 24px 32px; }
+  .device { padding: 9px; border: var(--stroke-cell) solid var(--sen); border-radius: 64px; background-color: var(--kami-ban); }
+  .screen { position: relative; display: flex; flex-direction: column; width: 390px; height: 844px; border-radius: 55px; overflow: hidden; background-color: var(--kami); box-shadow: 0 0 0 1px var(--kage); }
+  .inset { flex: none; height: 50px; }
+  .app { flex: 1; min-height: 0; display: flex; }
+  .home { flex: none; display: flex; align-items: center; justify-content: center; height: 30px; }
+  .home::after { content: ""; width: 134px; height: 4px; background-color: var(--sumi); }
+  .full { position: absolute; inset: 0; z-index: 5; display: flex; }
+  /* a big board can take a second to deal: the phone waits and takes no taps */
+  .device[aria-busy="true"] { cursor: progress; }
+  .device[aria-busy="true"] .app { pointer-events: none; }
+
+  .panel { display: flex; flex-direction: column; align-items: center; gap: 32px; padding-top: 24px; color: var(--sumi); font-family: var(--font-sans); text-align: center; }
+  .block { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+  .label { margin: 0; color: var(--usuzumi); }
+  .title { margin: 0; font-weight: inherit; }
+  .text { margin: 0; color: var(--enpitsu); }
+  /* tiles on hairlines, the chosen one inverts — the same rule as Segmented */
+  .tiles { display: grid; gap: 1px; width: 100%; border: 1px solid var(--sen); background-color: var(--sen); }
+  .tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tiles--2, .tiles--screens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 0; border: 0; border-radius: 0; background-color: var(--kami); color: var(--sumi); font-family: var(--font-sans); cursor: pointer; transition: background-color 160ms ease-out, color 160ms ease-out; }
+  .tiles--screens .tile { height: 64px; }
+  .tiles--4 .tile, .tiles--2 .tile { height: 44px; }
+  .tile:hover { background-color: var(--kasumi); }
+  .tile:focus-visible { outline: none; position: relative; z-index: 1; box-shadow: var(--focus-ring); }
+  .tile.is-on, .tile.is-on:hover { background-color: var(--sumi); color: var(--on-sumi); }
+  .tile .no { color: inherit; }
+  .tile .name { color: var(--usuzumi); white-space: nowrap; }
+  .tile.is-on .name { color: var(--on-sumi); }
+  .now { min-height: 132px; }
+  .reset { display: flex; justify-content: center; }
+</style>
+</head>
+<body>
+<div id="root" class="stage"></div>
+<script>
+// Sudoku engine: puzzles for every board from 4 × 4 to 26 × 26.
+// Exactly one solution, clues symmetric under a 180° turn, and the level is
+// set by the techniques a solver needs. No dependencies: it runs in Node, in a
+// browser and in a JS mobile runtime. Cells use the design system's format:
+// one base-36 character per cell, 1–9 then a–q for 10–26, 0 = empty.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.SudokuEngine = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const SIZES = [4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 21, 22, 24, 25, 26];
+  // rows × columns of one box
+  const BOX = { 4: [2, 2], 6: [2, 3], 8: [2, 4], 9: [3, 3], 10: [2, 5], 12: [3, 4], 14: [2, 7], 15: [3, 5],
+    16: [4, 4], 18: [3, 6], 20: [4, 5], 21: [3, 7], 22: [2, 11], 24: [4, 6], 25: [5, 5], 26: [2, 13] };
+
+  // Techniques, simplest first. The solver always takes the simplest step
+  // available and starts over from the top after each one.
+  const HIDDEN = 1, NAKED = 2, LOCKED = 4, NPAIR = 8, HPAIR = 16, ADVANCED = 32;
+  const SINGLES = HIDDEN | NAKED, BASIC = SINGLES | LOCKED | NPAIR | HPAIR;
+  const TECHNIQUES = [[HIDDEN, 'hidden-single'], [NAKED, 'naked-single'], [LOCKED, 'locked-candidates'],
+    [NPAIR, 'naked-pair'], [HPAIR, 'hidden-pair'], [ADVANCED, 'advanced']];
+
+  // allow — what the solver may use while clues are taken away;
+  // keep — the share of cells that stays filled at least;
+  // margin — and at least this share above the fewest clues the techniques allow;
+  // beyond — then take away more pairs while the solution stays unique,
+  //          which the allowed techniques can no longer finish;
+  // need — what the finished puzzle must require. A miss is retried on fresh
+  //        grids, then the puzzle with the hardest technique is kept.
+  const LEVELS = {
+    1: { allow: HIDDEN, keep: 0.52, margin: 0.10, need: 0 },
+    2: { allow: SINGLES, keep: 0.40, need: 0 },
+    3: { allow: BASIC, keep: 0, need: LOCKED | NPAIR | HPAIR },
+    4: { allow: BASIC, keep: 0, beyond: true, need: ADVANCED },
+  };
+
+  // ---------- randomness: sfc32 with a 128-bit seed (32 hex digits) ----------
+
+  function newSeed() {
+    const w = new Uint32Array(4), cr = typeof globalThis !== 'undefined' ? globalThis.crypto : null;
+    if (cr && cr.getRandomValues) cr.getRandomValues(w);
+    else for (let k = 0; k < 4; k++) w[k] = (Math.random() * 4294967296) >>> 0;
+    return Array.from(w, (x) => x.toString(16).padStart(8, '0')).join('');
+  }
+
+  function rng(seed) {
+    if (!/^[0-9a-f]{32}$/.test(seed)) throw new Error('seed: 32 hex digits');
+    let a = parseInt(seed.slice(0, 8), 16), b = parseInt(seed.slice(8, 16), 16);
+    let c = parseInt(seed.slice(16, 24), 16), d = parseInt(seed.slice(24, 32), 16);
+    const next = function () {
+      a |= 0; b |= 0; c |= 0; d |= 0;
+      const t = (((a + b) | 0) + d) | 0;
+      d = (d + 1) | 0;
+      a = b ^ (b >>> 9);
+      b = (c + (c << 3)) | 0;
+      c = (c << 21) | (c >>> 11);
+      c = (c + t) | 0;
+      return (t >>> 0) / 4294967296;
+    };
+    for (let k = 0; k < 16; k++) next();
+    return next;
+  }
+
+  function shuffle(a, R) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function range(k) { const a = []; for (let i = 0; i < k; i++) a.push(i); return a; }
+  function popcount(x) { x = x - ((x >>> 1) & 0x55555555); x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
+  function low(x) { return 31 - Math.clz32(x & -x); }
+  function two(x) { const y = x & (x - 1); return y !== 0 && (y & (y - 1)) === 0; }
+
+  // ---------- board geometry ----------
+
+  const geoCache = {};
+  function geometry(n) {
+    if (geoCache[n]) return geoCache[n];
+    if (!BOX[n]) throw new Error('size: one of ' + SIZES.join(', '));
+    const br = BOX[n][0], bc = BOX[n][1], N2 = n * n, stacks = n / bc, bands = n / br;
+    const units = [], unitsOf = [], unitCells = new Int32Array(3 * N2), fill = new Int32Array(3 * n);
+    for (let u = 0; u < 3 * n; u++) units.push([]);
+    for (let i = 0; i < N2; i++) {
+      const r = (i / n) | 0, c = i % n, b = ((r / br) | 0) * stacks + ((c / bc) | 0);
+      const us = [r, n + c, 2 * n + b];
+      unitsOf.push(us);
+      for (const u of us) { units[u].push(i); unitCells[u * n + fill[u]++] = i; }
+    }
+    const peerStart = new Int32Array(N2 + 1), list = [];
+    for (let i = 0; i < N2; i++) {
+      const seen = new Set();
+      for (const u of unitsOf[i]) for (const j of units[u]) if (j !== i) seen.add(j);
+      peerStart[i] = list.length;
+      for (const j of seen) list.push(j);
+    }
+    peerStart[N2] = list.length;
+    return (geoCache[n] = { n, N2, br, bc, stacks, bands, full: (1 << n) - 1, units, unitsOf, unitCells,
+      peerStart, peers: Int32Array.from(list) });
+  }
+
+  // ---------- logic solver ----------
+  // Runs the allowed techniques, simplest first. done: the grid is full, or
+  // every cell in `watch` is filled. Every step is a sound deduction, so a
+  // finished run proves the solution is unique; `grid` keeps what was placed.
+
+  function logic(G, vals, allow, watch) {
+    const { n, N2, br, bc, stacks, bands, full } = G, U = G.unitCells, PS = G.peerStart, P = G.peers;
+    const g = new Uint8Array(N2), cand = new Int32Array(N2);
+    let empty = 0, used = 0;
+    for (let i = 0; i < N2; i++) { g[i] = vals[i]; if (!vals[i]) { cand[i] = full; empty++; } }
+    for (let i = 0; i < N2; i++) if (g[i]) {
+      const m = ~(1 << (g[i] - 1));
+      for (let k = PS[i]; k < PS[i + 1]; k++) cand[P[k]] &= m;
+    }
+    function place(i, d) {
+      g[i] = d; cand[i] = 0; empty--;
+      const m = ~(1 << (d - 1));
+      for (let k = PS[i]; k < PS[i + 1]; k++) cand[P[k]] &= m;
+    }
+    function watched() {
+      if (!watch) return false;
+      for (let k = 0; k < watch.length; k++) if (!g[watch[k]]) return false;
+      return true;
+    }
+    // a digit with one place left in a row, column or box
+    function hidden() {
+      let placed = 0;
+      for (let u = 0; u < 3 * n; u++) {
+        const base = u * n;
+        let once = 0, twice = 0, have = 0;
+        for (let k = 0; k < n; k++) {
+          const c = U[base + k], m = cand[c];
+          twice |= once & m; once |= m;
+          if (g[c]) have |= 1 << (g[c] - 1);
+        }
+        if ((once | have) !== full) return -1;
+        let single = once & ~twice;
+        while (single) {
+          const bit = single & -single; single ^= bit;
+          for (let k = 0; k < n; k++) {
+            const c = U[base + k];
+            if (cand[c] & bit) { place(c, low(bit) + 1); placed++; break; }
+          }
+        }
+      }
+      return placed;
+    }
+    // a cell with one digit left
+    function naked() {
+      let placed = 0;
+      for (let i = 0; i < N2; i++) if (!g[i]) {
+        const c = cand[i];
+        if (!c) return -1;
+        if (!(c & (c - 1))) { place(i, low(c) + 1); placed++; }
+      }
+      return placed;
+    }
+    function strike(i, mask) { if (cand[i] & mask) { cand[i] &= ~mask; return true; } return false; }
+    // pointing and claiming: a digit locked into the crossing of a box and a line
+    const RS = new Int32Array(n * stacks), CS = new Int32Array(n * bands);
+    function locked() {
+      let changed = false;
+      for (let r = 0; r < n; r++) for (let s = 0; s < stacks; s++) {
+        let m = 0; const b0 = r * n + s * bc;
+        for (let j = 0; j < bc; j++) m |= cand[b0 + j];
+        RS[r * stacks + s] = m;
+      }
+      for (let c = 0; c < n; c++) for (let t = 0; t < bands; t++) {
+        let m = 0;
+        for (let i = 0; i < br; i++) m |= cand[(t * br + i) * n + c];
+        CS[c * bands + t] = m;
+      }
+      for (let t = 0; t < bands; t++) for (let s = 0; s < stacks; s++) {
+        // box (t, s): a digit only in one of its rows leaves the rest of that row
+        for (let i = 0; i < br; i++) {
+          const r = t * br + i;
+          let others = 0;
+          for (let i2 = 0; i2 < br; i2++) if (i2 !== i) others |= RS[(t * br + i2) * stacks + s];
+          const conf = RS[r * stacks + s] & ~others;
+          if (conf) for (let s2 = 0; s2 < stacks; s2++) if (s2 !== s) for (let j = 0; j < bc; j++) changed = strike(r * n + s2 * bc + j, conf) || changed;
+        }
+        // … and only in one of its columns
+        for (let j = 0; j < bc; j++) {
+          const c = s * bc + j;
+          let others = 0;
+          for (let j2 = 0; j2 < bc; j2++) if (j2 !== j) others |= CS[(s * bc + j2) * bands + t];
+          const conf = CS[c * bands + t] & ~others;
+          if (conf) for (let t2 = 0; t2 < bands; t2++) if (t2 !== t) for (let i = 0; i < br; i++) changed = strike((t2 * br + i) * n + c, conf) || changed;
+        }
+      }
+      // a row whose digit sits in one box only leaves the rest of that box
+      for (let r = 0; r < n; r++) {
+        const t = (r / br) | 0;
+        for (let s = 0; s < stacks; s++) {
+          let others = 0;
+          for (let s2 = 0; s2 < stacks; s2++) if (s2 !== s) others |= RS[r * stacks + s2];
+          const conf = RS[r * stacks + s] & ~others;
+          if (conf) for (let i = 0; i < br; i++) {
+            const r2 = t * br + i;
+            if (r2 !== r) for (let j = 0; j < bc; j++) changed = strike(r2 * n + s * bc + j, conf) || changed;
+          }
+        }
+      }
+      // … and so does a column
+      for (let c = 0; c < n; c++) {
+        const s = (c / bc) | 0;
+        for (let t = 0; t < bands; t++) {
+          let others = 0;
+          for (let t2 = 0; t2 < bands; t2++) if (t2 !== t) others |= CS[c * bands + t2];
+          const conf = CS[c * bands + t] & ~others;
+          if (conf) for (let j = 0; j < bc; j++) {
+            const c2 = s * bc + j;
+            if (c2 !== c) for (let i = 0; i < br; i++) changed = strike((t * br + i) * n + c2, conf) || changed;
+          }
+        }
+      }
+      return changed;
+    }
+    // two cells of a unit with the same two digits: the digits leave the rest
+    function nakedPairs() {
+      let changed = false;
+      for (let u = 0; u < 3 * n; u++) {
+        const base = u * n;
+        for (let a = 0; a < n; a++) {
+          const ca = U[base + a], m = cand[ca];
+          if (!two(m)) continue;
+          for (let b = a + 1; b < n; b++) {
+            const cb = U[base + b];
+            if (cand[cb] !== m) continue;
+            for (let k = 0; k < n; k++) { const c = U[base + k]; if (c !== ca && c !== cb) changed = strike(c, m) || changed; }
+          }
+        }
+      }
+      return changed;
+    }
+    // two digits with the same two places in a unit: those cells keep only them
+    const POS = new Int32Array(n);
+    function hiddenPairs() {
+      let changed = false;
+      for (let u = 0; u < 3 * n; u++) {
+        const base = u * n;
+        POS.fill(0);
+        for (let k = 0; k < n; k++) {
+          let m = cand[U[base + k]];
+          while (m) { const bit = m & -m; m ^= bit; POS[low(bit)] |= 1 << k; }
+        }
+        for (let d1 = 0; d1 < n; d1++) {
+          const p = POS[d1];
+          if (!two(p)) continue;
+          for (let d2 = d1 + 1; d2 < n; d2++) {
+            if (POS[d2] !== p) continue;
+            const keep = (1 << d1) | (1 << d2);
+            let q = p;
+            while (q) { const kb = q & -q; q ^= kb; changed = strike(U[base + low(kb)], ~keep) || changed; }
+          }
+        }
+      }
+      return changed;
+    }
+
+    for (;;) {
+      if (!empty || watched()) return { done: true, grid: g, cand, used };
+      let k = hidden();
+      if (k > 0) { used |= HIDDEN; continue; }
+      if (k === 0 && (allow & NAKED)) {
+        k = naked();
+        if (k > 0) { used |= NAKED; continue; }
+      }
+      if (k < 0) return { done: false, broken: true, grid: g, cand, used };
+      if ((allow & LOCKED) && locked()) { used |= LOCKED; continue; }
+      if ((allow & NPAIR) && nakedPairs()) { used |= NPAIR; continue; }
+      if ((allow & HPAIR) && hiddenPairs()) { used |= HPAIR; continue; }
+      return { done: false, grid: g, cand, used };
+    }
+  }
+
+  // ---------- search: count solutions up to `limit` within `budget` nodes ----------
+  // R, when given, shuffles the branch order (used to fill a random grid).
+
+  function search(G, vals, limit, budget, R) {
+    const { n, N2, unitsOf, units, full } = G;
+    const um = new Int32Array(3 * n), v = Int8Array.from(vals);
+    for (let i = 0; i < N2; i++) if (v[i]) {
+      const bit = 1 << (v[i] - 1), u = unitsOf[i];
+      if ((um[u[0]] | um[u[1]] | um[u[2]]) & bit) return { count: 0, aborted: false, first: null };
+      um[u[0]] |= bit; um[u[1]] |= bit; um[u[2]] |= bit;
+    }
+    let count = 0, nodes = 0, first = null;
+    const cand = (i) => { const u = unitsOf[i]; return full & ~(um[u[0]] | um[u[1]] | um[u[2]]); };
+    const place = (i, d, trail) => { const bit = 1 << (d - 1), u = unitsOf[i]; v[i] = d; um[u[0]] |= bit; um[u[1]] |= bit; um[u[2]] |= bit; trail.push(i); };
+    const undo = (trail) => {
+      for (let k = trail.length - 1; k >= 0; k--) {
+        const i = trail[k], bit = ~(1 << (v[i] - 1)), u = unitsOf[i];
+        um[u[0]] &= bit; um[u[1]] &= bit; um[u[2]] &= bit; v[i] = 0;
+      }
+    };
+    function propagate(trail) {
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (let i = 0; i < N2; i++) if (!v[i]) {
+          const c = cand(i);
+          if (!c) return false;
+          if (!(c & (c - 1))) { place(i, low(c) + 1, trail); changed = true; }
+        }
+        for (let u = 0; u < 3 * n; u++) {
+          const cells = units[u];
+          let once = 0, twice = 0;
+          for (let k = 0; k < n; k++) { const i = cells[k]; if (!v[i]) { const c = cand(i); twice |= once & c; once |= c; } }
+          const missing = full & ~um[u];
+          if ((once & missing) !== missing) return false;
+          let single = once & ~twice & missing;
+          while (single) {
+            const bit = single & -single; single &= single - 1;
+            let at = -1;
+            for (let k = 0; k < n; k++) { const i = cells[k]; if (!v[i] && (cand(i) & bit)) { at = i; break; } }
+            if (at < 0) return false;
+            place(at, low(bit) + 1, trail); changed = true;
+          }
+        }
+      }
+      return true;
+    }
+    function rec() {
+      if (count >= limit || nodes > budget) return;
+      nodes++;
+      const trail = [];
+      if (!propagate(trail)) { undo(trail); return; }
+      let best = -1, bestCount = 99, bestMask = 0;
+      for (let i = 0; i < N2; i++) if (!v[i]) {
+        const c = cand(i), p = popcount(c);
+        if (p < bestCount) { best = i; bestCount = p; bestMask = c; if (p === 2) break; }
+      }
+      if (best < 0) { count++; if (!first) first = Uint8Array.from(v); undo(trail); return; }
+      const ds = [];
+      for (let c = bestMask; c; c &= c - 1) ds.push(low(c) + 1);
+      if (R) shuffle(ds, R);
+      for (const d of ds) {
+        const t = [];
+        place(best, d, t); rec(); undo(t);
+        if (count >= limit || nodes > budget) break;
+      }
+      undo(trail);
+    }
+    rec();
+    return { count, aborted: nodes > budget, first };
+  }
+
+  // the same count, but every node runs the full solver before it branches:
+  // far fewer nodes on big boards. budget counts solver runs.
+  function deep(G, vals, limit, budget) {
+    let count = 0, nodes = 0, aborted = false, first = null;
+    function rec(grid) {
+      if (nodes >= budget) { aborted = true; return; }
+      nodes++;
+      const res = logic(G, grid, BASIC, null);
+      if (res.broken) return;
+      if (res.done) { count++; if (!first) first = res.grid; return; }
+      let best = -1, fewest = 99;
+      for (let i = 0; i < G.N2; i++) if (!res.grid[i]) {
+        const p = popcount(res.cand[i]);
+        if (p < fewest) { best = i; fewest = p; if (p === 2) break; }
+      }
+      for (let m = res.cand[best]; m && count < limit && !aborted; m &= m - 1) {
+        const next = Uint8Array.from(res.grid);
+        next[best] = low(m) + 1;
+        rec(next);
+      }
+    }
+    rec(Uint8Array.from(vals));
+    return { count, aborted: aborted && count < limit, first };
+  }
+
+  // ---------- grids and puzzles ----------
+
+  // a random full grid: one random row, then a search with shuffled branches
+  function fullGrid(G, R) {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const g = new Uint8Array(G.N2), row = shuffle(range(G.n), R);
+      for (let c = 0; c < G.n; c++) g[c] = row[c] + 1;
+      const res = search(G, g, 1, 20000, R);
+      if (res.first) return res.first;
+    }
+    return patternGrid(G, R);
+  }
+
+  // fallback: the shifted pattern under random relabelling and line swaps
+  function patternGrid(G, R) {
+    const { n, br, bc, stacks, bands } = G, digits = shuffle(range(n), R), rows = [], cols = [];
+    for (const t of shuffle(range(bands), R)) for (const i of shuffle(range(br), R)) rows.push(t * br + i);
+    for (const s of shuffle(range(stacks), R)) for (const j of shuffle(range(bc), R)) cols.push(s * bc + j);
+    const flip = br === bc && R() < 0.5, g = new Uint8Array(n * n);
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const rr = rows[r], cc = cols[c], at = flip ? c * n + r : r * n + c;
+      g[at] = digits[((rr % br) * bc + ((rr / br) | 0) + cc) % n] + 1;
+    }
+    return g;
+  }
+
+  // Is `solution` still the only one once `cells` are cleared from g? Another
+  // solution would differ in a cleared cell, so every other digit there must
+  // lead to a dead end; a search that runs out of budget counts as a no.
+  function unique(G, g, solution, cells, budget) {
+    const base = logic(G, g, BASIC, cells);
+    if (base.done) return true;
+    const work = base.grid;
+    for (const c of cells) {
+      if (work[c]) continue;
+      for (let m = base.cand[c] & ~(1 << (solution[c] - 1)); m; m &= m - 1) {
+        work[c] = low(m) + 1;
+        const s = deep(G, work, 1, budget);
+        work[c] = 0;
+        if (s.count || s.aborted) return false;
+      }
+      work[c] = solution[c];
+    }
+    return true;
+  }
+
+  // Clear cells in symmetric pairs (i and its 180° twin), in random order, while
+  // the level's techniques still solve the puzzle. `beyond`: a pair may also go
+  // when the solution stays unique — on boards up to 16 × 16 in the same pass;
+  // on bigger ones in a second pass, so the slow uniqueness checks stay few and
+  // the puzzle never keeps more clues than the techniques alone would leave.
+  function dig(G, solution, R, L, budget) {
+    const N2 = G.N2, g = Uint8Array.from(solution), mixed = L.beyond && G.n <= 16, taken = [];
+    const keep = Math.ceil(L.keep * N2), stopAt = L.margin ? 0 : keep;
+    let clues = N2;
+    const clear = (i, ok) => {
+      const j = N2 - 1 - i, cells = i === j ? [i] : [i, j];
+      g[i] = 0; g[j] = 0;
+      if (ok(cells)) { clues -= cells.length; taken.push(cells); }
+      else for (const c of cells) g[c] = solution[c];
+    };
+    const solves = (cells) => logic(G, g, L.allow, cells).done;
+    const stays = (cells) => unique(G, g, solution, cells, budget);
+    for (const i of shuffle(range(Math.ceil(N2 / 2)), R)) {
+      if (clues <= stopAt) break;
+      clear(i, mixed ? stays : solves);
+    }
+    if (L.beyond && !mixed) for (const i of shuffle(range(Math.ceil(N2 / 2)).filter((k) => g[k]), R)) clear(i, stays);
+    if (L.margin) {
+      // step back along the same path: every earlier state was solvable too
+      const target = Math.max(keep, clues + Math.ceil(L.margin * N2));
+      while (taken.length && clues + taken[taken.length - 1].length <= target) {
+        const cells = taken.pop();
+        for (const c of cells) g[c] = solution[c];
+        clues += cells.length;
+      }
+    }
+    return { puzzle: g, clues };
+  }
+
+  // a fallback pick: the harder technique wins, then fewer clues
+  function harder(a, b) {
+    const x = 31 - Math.clz32(a.used), y = 31 - Math.clz32(b.used);
+    return x !== y ? x > y : a.clues < b.clues;
+  }
+
+  // the techniques a puzzle needs; ADVANCED when the basic set gets stuck
+  function gradeGrid(G, puzzle) {
+    const res = logic(G, puzzle, BASIC, null);
+    return res.done ? res.used : res.used | ADVANCED;
+  }
+
+  function names(used) { return TECHNIQUES.filter((t) => used & t[0]).map((t) => t[1]); }
+
+  function encode(g) { let s = ''; for (let i = 0; i < g.length; i++) s += g[i] ? g[i].toString(36) : '0'; return s; }
+
+  function decode(size, text) {
+    const N2 = size * size;
+    if (!BOX[size]) throw new Error('size: one of ' + SIZES.join(', '));
+    if (typeof text !== 'string' || text.length !== N2) throw new Error('expected ' + N2 + ' cells');
+    const g = new Uint8Array(N2);
+    for (let i = 0; i < N2; i++) {
+      const ch = text[i];
+      if (ch === '0' || ch === '.') continue;
+      const v = parseInt(ch, 36);
+      if (!(v >= 1 && v <= size)) throw new Error('bad cell ' + i + ': ' + ch);
+      g[i] = v;
+    }
+    return g;
+  }
+
+  // ---------- public ----------
+
+  // { size, level, seed? } → a new puzzle. The same seed always gives the same puzzle.
+  function generate(opts) {
+    const n = Number(opts && opts.size), level = Number(opts && opts.level);
+    const G = geometry(n), L = LEVELS[level];
+    if (!L) throw new Error('level: 1, 2, 3 or 4');
+    const seed = opts.seed ? String(opts.seed).toLowerCase() : newSeed(), R = rng(seed);
+    // budget: solver runs one uniqueness search may spend; tries: fresh grids for a
+    // level's `need` (on 4 × 4 singles solve everything, on 6 × 6 the rest is rare)
+    const budget = n <= 16 ? 200 : 50;
+    const tries = !L.need ? 1 : n === 4 ? 20 : n === 6 ? 2000 : n <= 9 ? 200 : n <= 16 ? 20 : 4;
+    let best = null;
+    for (let t = 0; t < tries; t++) {
+      const solution = fullGrid(G, R), d = dig(G, solution, R, L, budget);
+      const used = gradeGrid(G, d.puzzle), fits = !L.need || (used & L.need) !== 0;
+      const found = { solution, puzzle: d.puzzle, clues: d.clues, used };
+      if (fits) { best = found; break; }
+      if (!best || harder(found, best)) best = found;
+    }
+    return { size: n, box: BOX[n].slice(), level, givens: encode(best.puzzle), solution: encode(best.solution),
+      clues: best.clues, techniques: names(best.used), seed };
+  }
+
+  // the same puzzle with its digits renamed gives the same key
+  function canonical(size, givens) {
+    const map = Object.create(null);
+    let next = 0, out = size + ':';
+    for (const ch of givens) {
+      if (ch === '0' || ch === '.') { out += '0'; continue; }
+      if (!map[ch]) map[ch] = (++next).toString(36);
+      out += map[ch];
+    }
+    return out;
+  }
+
+  function clash(G, g) {
+    const seen = new Int32Array(3 * G.n);
+    for (let i = 0; i < G.N2; i++) if (g[i]) {
+      const bit = 1 << (g[i] - 1), u = G.unitsOf[i];
+      if ((seen[u[0]] | seen[u[1]] | seen[u[2]]) & bit) return true;
+      seen[u[0]] |= bit; seen[u[1]] |= bit; seen[u[2]] |= bit;
+    }
+    return false;
+  }
+
+  // count solutions of any puzzle: { count: 0 | 1 | 2, aborted, solution }
+  function solve(size, givens, budget) {
+    const G = geometry(size), g = decode(size, givens);
+    if (clash(G, g)) return { count: 0, aborted: false, solution: null };
+    const res = logic(G, g, BASIC, null);
+    if (res.broken) return { count: 0, aborted: false, solution: null };
+    const s = res.done ? { count: 1, aborted: false, first: res.grid } : deep(G, res.grid, 2, budget || 2000);
+    return { count: s.count, aborted: s.aborted, solution: s.count === 1 && !s.aborted ? encode(s.first) : null };
+  }
+
+  function grade(size, givens) { return names(gradeGrid(geometry(size), decode(size, givens))); }
+
+  return { SIZES, BOX, LEVELS, TECHNIQUES: TECHNIQUES.map((t) => t[1]), generate, canonical, solve, grade, newSeed, encode, decode };
+});
+</script>
+<script>
+  var S = window.Sudoku, E = window.SudokuEngine, h = React.createElement;
+  var useState = React.useState, useEffect = React.useEffect;
+
+  /* every new game gets a fresh puzzle from the generator built in above (generator/sudoku.js):
+     base-36 values (1–9, a–q), one solution, clues symmetric under 180°, the level set by the techniques it needs.
+     The page remembers what it dealt and never deals a puzzle twice, not even with its digits renamed. */
+  var DEALT = {};
+  function fresh(size, level) {
+    var p;
+    for (var k = 0; k < 1000; k++) {
+      p = E.generate({ size: size, level: level });
+      var key = E.canonical(size, p.givens);
+      if (!DEALT[key]) { DEALT[key] = true; return p; }
+    }
+    return p; /* only 4 × 4 has a stock that ends: past it, a game is better than none */
+  }
+  /* the daily puzzle and the archive are fixed: one puzzle a day for everyone */
+  var ARCHIVE = [{"givens":"700001380000900200000320060008013049040000050570240600010082000004006000037100006","solution":"792651384463978215185324967628513749349867152571249638916482573254736891837195426"},{"givens":"000051062001000480060700009000060240570000091046010000400003070013000500680420000","solution":"794851362251936487368742159139567248572384691846219735425193876913678524687425913"},{"givens":"208004000040900080006010743060000501030000020501000070895040600070003050000700409","solution":"218374965347956182956218743462837591739561824581429376895142637174693258623785419"}];
+  var DAILY = {
+    g: '300607002007020006060000703000060070000438000010070000509000060200040500800301004',
+    s: '354617892987523146162894753493165278725438619618279435549782361231946587876351924',
+    e: '004000000000000040100804000400000008720000000600000400040702000031006007070050900'
+  };
+  var SIZES = [4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 21, 22, 24, 25, 26];
+  /* the words of the screens come from Sudoku.text; the app's own data — short months, the seasons — sits here in both languages */
+  var SHORT = {
+    ru: ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
+    en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  };
+  function shortDay(d, m, lang) { return lang === 'en' ? SHORT.en[m] + ' ' + d : d + ' ' + SHORT.ru[m]; }
+  var TODAY = 4, YEAR = 2026, WEEKDAY = 4; /* 4 December 2026 is a Friday */
+  /* the 72 microseasons, by five days: Nov and Dec */
+  var SEASONS = [
+    [10, 1, 'Моросят дожди', 'Light rains fall'], [10, 2, 'Желтеют клёны и плющ', 'Maples and ivy turn yellow'],
+    [10, 7, 'Расцветают камелии', 'Camellias bloom'], [10, 12, 'Земля начинает мёрзнуть', 'The land begins to freeze'],
+    [10, 17, 'Расцветают нарциссы', 'Daffodils bloom'], [10, 22, 'Радуги прячутся', 'Rainbows hide'],
+    [10, 27, 'Северный ветер срывает листья', 'North wind strips the leaves'],
+    [11, 2, 'Желтеют мандарины', 'Mandarins turn yellow'], [11, 7, 'Холодает, приходит зима', 'Cold sets in, winter begins'],
+    [11, 12, 'Медведи уходят в берлоги', 'Bears hide in their dens'], [11, 17, 'Лосось идёт на нерест', 'Salmon swim upstream'],
+    [11, 22, 'Прорастает черноголовка', 'Self-heal sprouts'], [11, 27, 'Олени сбрасывают рога', 'Deer shed their antlers']
+  ];
+  function season(m, d, lang) {
+    var k = lang === 'en' ? 3 : 2, out = SEASONS[0][k];
+    SEASONS.forEach(function (s) { if (m > s[0] || (m === s[0] && d >= s[1])) out = s[k]; });
+    return out;
+  }
+  /* solve times for the past days, seconds */
+  var NOV = { 1: 534, 2: 612, 3: 701, 4: 455, 5: 820, 7: 588, 8: 476, 9: 903, 10: 642, 11: 517, 12: 733, 14: 498, 15: 615,
+    16: 560, 17: 702, 18: 649, 19: 531, 20: 868, 22: 612, 23: 488, 24: 731, 25: 401, 26: 655, 27: 540, 28: 902, 29: 577, 30: 463 };
+  var DEC = { 1: 698, 2: 815, 3: 590 };
+
+  function assign() { return Object.assign.apply(Object, [{}].concat([].slice.call(arguments))); }
+  function sizeLabel(n) { return n + ' × ' + n; }
+  /* a game's heading, read in the language of the moment: a switch of the phone's language reaches an open game too */
+  function heads(x, T) {
+    if (x.kind === 'new') return { title: T.newGame, date: sizeLabel(x.size), caption: T.newGame };
+    return { title: T.daily, date: T.dayMonth(x.day, x.month), caption: x.kind === 'archive' ? T.archive : T.daily };
+  }
+  function centre(n) { var m = (n - 1) / 2 | 0; return m * n + m; }
+  function parse(str) { var out = []; for (var i = 0; i < str.length; i++) out.push(parseInt(str.charAt(i), 36) || 0); return out; }
+  function zeros(len) { var out = []; for (var i = 0; i < len; i++) out.push(0); return out; }
+  function peers(n, i) {
+    var b = E.BOX[n], br = b[0], bc = b[1], r = i / n | 0, c = i % n, out = [];
+    for (var j = 0; j < n * n; j++) {
+      var r2 = j / n | 0, c2 = j % n;
+      if (j !== i && (r2 === r || c2 === c || ((r2 / br | 0) === (r / br | 0) && (c2 / bc | 0) === (c / bc | 0)))) out.push(j);
+    }
+    return out;
+  }
+
+  /* a game keeps the rules it was started with: the new game's choice, or the daily puzzle's own */
+  function makeGame(o, rules) {
+    var n = o.size;
+    return {
+      key: o.key, kind: o.kind, day: o.day || null, month: o.month, size: n, level: o.level || 2,
+      g: o.g, s: o.s, e: o.e || null, G: parse(o.g), SOL: parse(o.s),
+      entries: o.e ? parse(o.e) : zeros(n * n), notes: {},
+      selected: o.selected != null ? o.selected : centre(n),
+      notesMode: false, paused: false, loupe: false,
+      /* hints: 3 to spend, or false — a game without hints */
+      hints: o.hints != null ? o.hints : rules.hints === 'off' ? false : 3,
+      history: [], elapsed: o.elapsed || 0,
+      timer: o.timer || rules.timer, limit: o.limit || rules.limit,
+      status: 'play'
+    };
+  }
+  function restart(x) {
+    return assign(x, { entries: zeros(x.size * x.size), notes: {}, selected: centre(x.size), hints: x.hints === false ? false : 3,
+      notesMode: false, paused: false, history: [], elapsed: 0, status: 'play' });
+  }
+  function snap(x) { return { entries: x.entries, notes: x.notes }; }
+  /* nothing is checked: a digit stands as it is put, its notes leave the row, column and box,
+     and the game is solved when the board matches the solution */
+  function place(x, i, d, viaHint) {
+    var entries = x.entries.slice(); entries[i] = d;
+    var notes = assign(x.notes); delete notes[i];
+    peers(x.size, i).forEach(function (j) { if (notes[j]) notes[j] = notes[j].filter(function (v) { return v !== d; }); });
+    var solved = entries.every(function (v, k) { return (x.G[k] || v) === x.SOL[k]; });
+    return assign(x, {
+      entries: entries, notes: notes,
+      hints: viaHint ? x.hints - 1 : x.hints, history: x.history.concat([snap(x)]),
+      status: solved ? 'solved' : 'play'
+    });
+  }
+  function solveAll(x) {
+    var entries = x.SOL.map(function (v, k) { return x.G[k] ? 0 : v; });
+    return assign(x, { entries: entries, notes: {}, status: 'solved', paused: false });
+  }
+
+  /* the settings hold only the app's own choices; lang: at the first start the phone's language, then the one chosen */
+  var DEFAULTS = { theme: 'system', music: 'on', lang: 'ru' };
+  /* every new game is chosen on its own screen, which opens on the last choice */
+  var CHOICE = { size: 9, level: 2, timer: 'up', limit: 20, hints: 'on' };
+  /* the daily puzzle and the archive play by one set of rules: the stopwatch, with hints */
+  var DAILY_RULES = { timer: 'up', limit: 20, hints: 'on' };
+  function dailyGame() {
+    return makeGame({ key: 'daily', kind: 'daily', size: 9, level: 2, g: DAILY.g, s: DAILY.s, e: DAILY.e, selected: 37,
+      elapsed: 767, month: 11, day: TODAY }, DAILY_RULES);
+  }
+  var RECORD = { streak: 12, solved: 148, bestStreak: 31, best: 252, average: 552, noHints: 64,
+    levels: [{ level: 1, solved: 52, best: 252 }, { level: 2, solved: 61, best: 401 }, { level: 3, solved: 29, best: 750 }, { level: 4, solved: 6, best: 1445 }] };
+
+  var SCREENS = [
+    ['splash', 'Загрузка'], ['home', 'Главный'], ['newgame', 'Новая игра'], ['game', 'Игра'],
+    ['solved', 'Решено'], ['over', 'Не решено'], ['calendar', 'Архив'],
+    ['stats', 'Статистика'], ['settings', 'Настройки'], ['tutorial', 'Обучение']
+  ];
+  var NOTES = {
+    splash: 'Печать в центре наливается тушью, пока готовится головоломка дня. Нажатие сразу открывает главный экран.',
+    home: '«Продолжить» — головоломка дня. Уровень внизу открывает новую игру: поле, время и подсказки выбираются там. Сверху слева — архив, в центре — музыка, справа — настройки; под заголовком — вкладки «Статистика» и «Обучение».',
+    newgame: 'С него начинается каждая новая партия: поле, уровень, время и подсказки. Экран открывается на прошлом выборе; лимит появляется только у «На время». «Начать» каждый раз даёт новую головоломку.',
+    game: 'Клетка, затем цифра или буква. Ввод не проверяется: партия решена, когда поле сходится. Стрелки, клавиши и ⌘Z тоже работают. В центре шапки — музыка, на полях от 12 × 12 рядом с ней лупа. Без подсказок внизу три инструмента.',
+    solved: 'Итоги партии. Кнопка внизу открывает новую игру на том же уровне: поле, время и подсказки можно поменять.',
+    over: 'Время вышло — так кончается только партия «На время». Её можно начать заново или вернуться на главный экран.',
+    calendar: 'Решённые дни залиты, начатые отмечены квадратом, сегодня в рамке. Выберите день, чтобы решить его или посмотреть.',
+    stats: 'Итоги, время головоломки дня за две недели — наведите на столбец — и четыре уровня.',
+    settings: 'Тема, музыка и язык — всё меняется сразу. Музыку выключает и строка здесь, и выключатель в шапке любого экрана. Поле, время и подсказки выбираются в начале каждой партии.',
+    tutorial: 'Четыре шага на поле 4 × 4: строка, столбец, квадрат и всё вместе. Шаги отмечены над заголовком.'
+  };
+  var TIMER_NAMES = { up: 'секундомер', down: 'на время', off: 'без времени' };
+  var STEP_NAMES = ['ре', 'ми', 'соль', 'ля', 'си'];
+
+  function App() {
+    var a = useState('splash'), screen = a[0], setScreen = a[1];
+    var b = useState(0), run = b[0], setRun = b[1];
+    var c = useState(DEFAULTS), settings = c[0], setSettings = c[1];
+    var d = useState(function () { return { daily: dailyGame(), other: null }; }), games = d[0], setGames = d[1];
+    var e = useState('daily'), active = e[0], setActive = e[1];
+    var f = useState(RECORD), record = f[0], setRecord = f[1];
+    var g = useState({ month: 11, selected: TODAY }), cal = g[0], setCal = g[1];
+    var k = useState({}), past = k[0], setPast = k[1];
+    var m = useState(-1), chord = m[0], setChord = m[1];
+    /* the new game's choice: the screen opens on it, and it changes with every game started */
+    var nd = useState(CHOICE), draft = nd[0], setDraft = nd[1];
+    /* a puzzle is being dealt */
+    var bz = useState(false), busy = bz[0], setBusy = bz[1];
+    /* the language from the settings: Russian or English */
+    var lang = settings.lang === 'en' ? 'en' : 'ru', T = S.text[lang];
+    var game = games[active] || games.daily;
+
+    /* the splash holds one ink cycle, then the home screen */
+    useEffect(function () {
+      if (screen !== 'splash') return;
+      var id = setTimeout(function () { setScreen('home'); }, 2400);
+      return function () { clearTimeout(id); };
+    }, [screen, run]);
+
+    /* the clock runs only while a game is open and in play */
+    useEffect(function () {
+      if (screen !== 'game' || game.status !== 'play' || game.paused) return;
+      var id = setInterval(function () {
+        update(function (x) {
+          if (x.status !== 'play' || x.paused) return x;
+          var t = x.elapsed + 1;
+          if (x.timer === 'down' && t >= x.limit * 60) return assign(x, { elapsed: x.limit * 60, status: 'over' });
+          return assign(x, { elapsed: t });
+        });
+      }, 1000);
+      return function () { clearInterval(id); };
+    }, [screen, active, game.status, game.paused]);
+
+    /* a finished game turns the page */
+    useEffect(function () {
+      if (screen !== 'game') return;
+      if (game.status === 'solved') { record_(game); setScreen('solved'); }
+      if (game.status === 'over') setScreen('over');
+    }, [game.status]);
+
+    function update(fn) {
+      setGames(function (gs) { var o = assign(gs); o[active] = fn(gs[active] || gs.daily); return o; });
+    }
+    function record_(x) {
+      setRecord(function (r) {
+        var o = assign(r, { solved: r.solved + 1 });
+        if (x.kind === 'daily') o.streak = r.streak + 1;
+        if (x.size === 9) o.best = Math.min(r.best, x.elapsed);
+        o.levels = r.levels.map(function (l) {
+          return l.level === x.level && x.size === 9 ? assign(l, { solved: l.solved + 1, best: Math.min(l.best, x.elapsed) }) : l;
+        });
+        return o;
+      });
+      if (x.kind === 'archive') setPast(function (p) { var o = assign(p); o[x.month + '-' + x.day] = { state: 'solved', seconds: x.elapsed }; return o; });
+    }
+    function open(key, x) {
+      setGames(function (gs) { var o = assign(gs); o[key] = x; return o; });
+      setActive(key); setScreen('game');
+    }
+    /* o: the whole choice — size, level, timer, limit, hints; the next new game opens on it.
+       The puzzle is dealt after a frame, so the waiting cursor shows first */
+    function startNew(o) {
+      setDraft(o); setBusy(true);
+      setTimeout(function () {
+        var p = fresh(o.size, o.level);
+        setBusy(false);
+        open('other', makeGame({ key: 'other', kind: 'new', size: o.size, level: o.level, g: p.givens, s: p.solution }, o));
+      }, 30);
+    }
+    /* the music switch in the top bar of every screen */
+    function toggleMusic() { setSettings(function (s) { return assign(s, { music: s.music === 'off' ? 'on' : 'off' }); }); }
+    /* a new game always goes through its choice, set to the level picked */
+    function newGame(level) {
+      if (level) setDraft(function (dr) { return assign(dr, { level: level }); });
+      setScreen('newgame');
+    }
+    function playDaily() {
+      setActive('daily');
+      var x = games.daily;
+      if (x.status === 'over') { setGames(function (gs) { return assign(gs, { daily: restart(gs.daily) }); }); setScreen('game'); return; }
+      setScreen(x.status === 'solved' ? 'solved' : 'game');
+    }
+    function monthDays(m) {
+      var days = {};
+      if (m === 10) {
+        for (var dd = 1; dd <= 30; dd++) days[dd] = NOV[dd] ? { state: 'solved', seconds: NOV[dd] } : { state: 'missed' };
+        days[13] = { state: 'progress', seconds: 312 };
+      } else {
+        for (var d1 = 1; d1 <= 3; d1++) days[d1] = { state: 'solved', seconds: DEC[d1] };
+        var x = games.daily;
+        days[TODAY] = x.status === 'solved' ? { state: 'solved', seconds: x.elapsed } : { state: 'progress', seconds: x.elapsed };
+        for (var d2 = TODAY + 1; d2 <= 31; d2++) days[d2] = { state: 'future' };
+      }
+      Object.keys(past).forEach(function (key) {
+        var parts = key.split('-');
+        if (+parts[0] === m) days[+parts[1]] = past[key];
+      });
+      return days;
+    }
+    function playDay() {
+      var m = cal.month, day = cal.selected, info = monthDays(m)[day] || {};
+      if (m === 11 && day === TODAY) return playDaily();
+      var arch = ARCHIVE[day % ARCHIVE.length];
+      var base = { key: 'other', kind: 'archive', size: 9, level: 2, g: arch.givens, s: arch.solution, month: m, day: day };
+      if (info.state === 'solved') {
+        var view = solveAll(makeGame(assign(base, { elapsed: info.seconds }), DAILY_RULES));
+        setGames(function (gs) { return assign(gs, { other: view }); });
+        setActive('other'); setScreen('solved'); return;
+      }
+      var x = makeGame(base, DAILY_RULES);
+      if (info.state === 'progress') {
+        var sol = x.SOL, ent = x.entries.slice();
+        for (var i = 0; i < 81; i += 3) if (!x.G[i]) ent[i] = sol[i];
+        x = assign(x, { entries: ent, elapsed: info.seconds });
+      }
+      open('other', x);
+    }
+    function jump(id) {
+      if (id === 'splash') { setRun(run + 1); setScreen('splash'); return; }
+      if (id === 'game') {
+        if (games.other && games.other.status === 'play') { setActive('other'); setScreen('game'); return; }
+        if (games.daily.status === 'play') { setActive('daily'); setScreen('game'); return; }
+        return startNew(draft);
+      }
+      if (id === 'newgame') { setScreen('newgame'); return; }
+      if (id === 'solved') {
+        var x = solveAll(game);
+        setGames(function (gs) { var o = assign(gs); o[active] = x; return o; });
+        if (game.status !== 'solved') record_(game);
+        setScreen('solved'); return;
+      }
+      if (id === 'over') {
+        /* only the countdown ends a game: the open one is shown as a game whose time ran out */
+        var y = assign(game, { timer: 'down', status: 'over', elapsed: game.limit * 60 });
+        setGames(function (gs) { var o = assign(gs); o[active] = y; return o; });
+        setScreen('over'); return;
+      }
+      if (id === 'calendar') setCal({ month: 11, selected: TODAY });
+      if (id === 'tutorial') setRun(run + 1);
+      setScreen(id);
+    }
+    function reset() {
+      setSettings(DEFAULTS); setDraft(CHOICE); setGames({ daily: dailyGame(), other: null }); setActive('daily');
+      setRecord(RECORD); setPast({}); setRun(run + 1); setScreen('splash');
+    }
+
+    function view() {
+      if (screen === 'home') {
+        var x = games.daily;
+        var state = x.status === 'solved' ? 'solved' : x.status === 'over' ? 'over' : 'progress';
+        return h(S.HomeScreen, {
+          day: TODAY, month: T.months[11], weekday: T.weekdays[WEEKDAY], dateTime: '2026-12-04', dateLabel: T.weekdays[WEEKDAY] + ', ' + T.dayMonth(TODAY, 11),
+          season: season(11, TODAY, lang), level: 2, state: state, seconds: x.elapsed,
+          music: settings.music, onMusic: toggleMusic,
+          streak: record.streak, solved: record.solved, best: record.best,
+          onPlay: playDaily,
+          onNew: newGame,
+          onArchive: function () { jump('calendar'); },
+          onSettings: function () { setScreen('settings'); },
+          onStats: function () { setScreen('stats'); },
+          onTutorial: function () { jump('tutorial'); }
+        });
+      }
+      if (screen === 'game') {
+        var x2 = game, hd = heads(x2, T);
+        return h(S.GameScreen, {
+          size: x2.size, givens: x2.G, entries: x2.entries, notes: x2.notes, selected: x2.selected,
+          title: hd.title, level: x2.level, date: hd.date, timer: x2.timer,
+          seconds: x2.timer === 'down' ? x2.limit * 60 - x2.elapsed : x2.elapsed,
+          paused: x2.paused, hints: x2.hints,
+          notesMode: x2.notesMode, canUndo: x2.history.length > 0, loupe: x2.loupe,
+          music: settings.music, onMusic: toggleMusic,
+          onBack: function () { setScreen('home'); },
+          onLoupe: function () { update(function (y) { return assign(y, { loupe: !y.loupe }); }); },
+          onSelect: function (i) { update(function (y) { return assign(y, { selected: i }); }); },
+          onPause: function () { update(function (y) { return assign(y, { paused: !y.paused }); }); },
+          onNotes: function () { update(function (y) { return assign(y, { notesMode: !y.notesMode }); }); },
+          onInput: function (n) {
+            update(function (y) {
+              var i = y.selected;
+              if (i == null || y.G[i] || y.paused || y.status !== 'play') return y;
+              if (y.notesMode) {
+                if (y.entries[i]) return y;
+                var cur = (y.notes[i] || []).slice(), at = cur.indexOf(n);
+                if (at >= 0) cur.splice(at, 1); else { cur.push(n); cur.sort(function (p, q) { return p - q; }); }
+                var notes = assign(y.notes); notes[i] = cur;
+                return assign(y, { notes: notes, history: y.history.concat([snap(y)]) });
+              }
+              if (y.entries[i] === n) return y;
+              return place(y, i, n, false);
+            });
+          },
+          onErase: function () {
+            update(function (y) {
+              var i = y.selected;
+              if (i == null || y.G[i] || (!y.entries[i] && !y.notes[i])) return y;
+              var entries = y.entries.slice(); entries[i] = 0;
+              var notes = assign(y.notes); delete notes[i];
+              return assign(y, { entries: entries, notes: notes, history: y.history.concat([snap(y)]) });
+            });
+          },
+          onUndo: function () {
+            update(function (y) {
+              if (!y.history.length) return y;
+              return assign(y, y.history[y.history.length - 1], { history: y.history.slice(0, -1) });
+            });
+          },
+          onHint: function () {
+            update(function (y) {
+              if (!y.hints || y.paused) return y;
+              var i = y.selected;
+              if (i == null || y.G[i] || y.entries[i] === y.SOL[i]) {
+                i = -1;
+                for (var q = 0; q < y.size * y.size; q++) if (!y.G[q] && y.entries[q] !== y.SOL[q]) { i = q; break; }
+                if (i < 0) return y;
+              }
+              return assign(place(y, i, y.SOL[i], true), { selected: i });
+            });
+          }
+        });
+      }
+      if (screen === 'solved') {
+        return h(S.SolvedScreen, {
+          size: game.size, givens: game.G, solution: game.SOL, date: heads(game, T).date, caption: heads(game, T).caption,
+          timer: game.timer === 'off' ? 'off' : 'up', seconds: game.elapsed,
+          hintsUsed: game.hints === false ? false : 3 - game.hints,
+          music: settings.music, onMusic: toggleMusic,
+          onBack: function () { setScreen('home'); },
+          onNew: function () { newGame(game.level); }
+        });
+      }
+      if (screen === 'over') {
+        var total = game.size * game.size, filled = 0;
+        for (var q = 0; q < total; q++) if (game.G[q] || game.entries[q]) filled++;
+        return h(S.OverScreen, {
+          date: heads(game, T).date, caption: heads(game, T).caption,
+          seconds: game.limit * 60, filled: filled, total: total,
+          music: settings.music, onMusic: toggleMusic,
+          onBack: function () { setScreen('home'); },
+          onRetry: function () { update(restart); setScreen('game'); },
+          onHome: function () { setScreen('home'); }
+        });
+      }
+      if (screen === 'newgame') {
+        return h(S.NewGameScreen, {
+          size: draft.size, level: draft.level, timer: draft.timer, limit: draft.limit, hints: draft.hints,
+          music: settings.music, onMusic: toggleMusic,
+          onChange: function (key, v) { setDraft(function (dr) { var o = assign(dr); o[key] = v; return o; }); },
+          onStart: startNew,
+          onBack: function () { setScreen('home'); }
+        });
+      }
+      if (screen === 'calendar') {
+        return h(S.CalendarScreen, {
+          year: YEAR, month: cal.month, days: monthDays(cal.month), today: cal.month === 11 ? TODAY : null,
+          selected: cal.selected, season: season(cal.month, cal.selected, lang),
+          canPrev: cal.month > 10, canNext: cal.month < 11,
+          onPrev: function () { setCal({ month: 10, selected: 13 }); },
+          onNext: function () { setCal({ month: 11, selected: TODAY }); },
+          onSelect: function (day) { setCal(assign(cal, { selected: day })); },
+          onPlay: playDay,
+          music: settings.music, onMusic: toggleMusic,
+          onBack: function () { setScreen('home'); }
+        });
+      }
+      if (screen === 'stats') {
+        var days = [], x3 = games.daily;
+        for (var dd = 21; dd <= 30; dd++) days.push({ label: shortDay(dd, 10, lang), state: NOV[dd] ? 'solved' : 'missed', seconds: NOV[dd] });
+        for (var d4 = 1; d4 <= 3; d4++) days.push({ label: shortDay(d4, 11, lang), state: 'solved', seconds: DEC[d4] });
+        days.push({ label: shortDay(TODAY, 11, lang), state: x3.status === 'solved' ? 'solved' : 'progress', seconds: x3.elapsed });
+        return h(S.StatsScreen, {
+          solved: record.solved, streak: record.streak, bestStreak: record.bestStreak,
+          best: record.best, average: record.average, noHints: record.noHints, levels: record.levels, days: days,
+          music: settings.music, onMusic: toggleMusic,
+          onBack: function () { setScreen('home'); }
+        });
+      }
+      if (screen === 'settings') {
+        return h(S.SettingsScreen, {
+          theme: settings.theme, lang: lang,
+          music: settings.music, onMusic: toggleMusic,
+          onChange: function (key, v) { setSettings(function (s) { var o = assign(s); o[key] = v; return o; }); },
+          onBack: function () { setScreen('home'); }
+        });
+      }
+      if (screen === 'tutorial') {
+        return h(S.TutorialScreen, {
+          key: run,
+          music: settings.music, onMusic: toggleMusic,
+          onClose: function () { setScreen('home'); },
+          onFinish: function (where) { if (where === 'play') startNew(assign(draft, { size: 4, level: 1 })); else setScreen('home'); }
+        });
+      }
+      return null;
+    }
+
+    var theme = settings.theme === 'system' ? undefined : settings.theme;
+    var current = screen === 'splash' ? 'splash' : screen;
+    var musicOn = settings.music === 'on';
+    /* only the drone's changes reach the panel; the notes themselves would redraw it twice a second */
+    var onNote = React.useCallback(function (e) { if (e.kind === 'chord') setChord(e.root); }, []);
+    useEffect(function () { if (!musicOn) setChord(-1); }, [musicOn]);
+
+    return h(React.Fragment, null,
+      h(S.Music, { playing: musicOn, onNote: onNote }),
+      h('aside', { className: 'panel' },
+        h('div', { className: 'block' },
+          h('h2', { className: 'title ui-title' }, 'Экраны'),
+          h('div', { className: 'tiles tiles--screens', role: 'group', 'aria-label': 'Экраны' }, SCREENS.map(function (s, i) {
+            return h('button', { key: s[0], type: 'button', className: 'tile' + (current === s[0] ? ' is-on' : ''), 'aria-pressed': current === s[0], onClick: function () { jump(s[0]); } },
+              h('span', { className: 'no numerals' }, String(i + 1)),
+              h('span', { className: 'name ui-label' }, s[1]));
+          }))),
+        h('div', { className: 'block now' },
+          h('p', { className: 'label ui-label' }, 'Сейчас · ' + SCREENS.filter(function (s) { return s[0] === current; })[0][1]),
+          h('p', { className: 'text ui-body' }, NOTES[current]))),
+      h(S.Language, { lang: lang },
+        h('div', { className: 'device', 'data-theme': theme, 'aria-busy': busy ? 'true' : null },
+          h('div', { className: 'screen' },
+            screen === 'splash'
+              ? h('div', { className: 'full' }, h(S.SplashScreen, { key: run, onClick: function () { setScreen('home'); } }))
+              : null,
+            h('div', { className: 'inset', 'aria-hidden': 'true' }),
+            h('div', { className: 'app' }, view()),
+            h('div', { className: 'home', 'aria-hidden': 'true' })))),
+      h('aside', { className: 'panel' },
+        h('div', { className: 'block' },
+          h('h2', { className: 'title ui-title' }, 'Быстрая партия'),
+          h('div', { className: 'tiles tiles--4', role: 'group', 'aria-label': 'Новая партия по размеру поля' }, SIZES.map(function (n) {
+            var on = screen === 'game' && game.size === n;
+            return h('button', { key: n, type: 'button', className: 'tile' + (on ? ' is-on' : ''), onClick: function () { startNew(assign(draft, { size: n, level: 2 })); } },
+              h('span', { className: 'ui-label' }, sizeLabel(n)));
+          })),
+          h('p', { className: 'label ui-label' }, 'Новая партия уровня «Средний», время и подсказки — из последнего выбора')),
+        h('div', { className: 'block' },
+          h('h2', { className: 'title ui-title' }, 'Новая игра'),
+          h('p', { className: 'text ui-body' }, sizeLabel(draft.size) + ' · ' + S.text.ru.levels[draft.level] + ' · ' + TIMER_NAMES[draft.timer] +
+            (draft.timer === 'down' ? ' ' + draft.limit + ' мин' : '') + ' · ' +
+            (draft.hints === 'off' ? 'без подсказок' : 'с подсказками')),
+          h('p', { className: 'label ui-label' }, 'Последний выбор: с него откроется экран новой игры')),
+        h('div', { className: 'block' },
+          h('h2', { className: 'title ui-title' }, 'Музыка'),
+          h('div', { className: 'tiles tiles--2', role: 'group', 'aria-label': 'Музыка' }, [['on', S.Music.title], ['off', 'Тишина']].map(function (o) {
+            var on = settings.music === o[0];
+            return h('button', { key: o[0], type: 'button', className: 'tile' + (on ? ' is-on' : ''), 'aria-pressed': on, onClick: function () { setSettings(assign(settings, { music: o[0] })); } },
+              h('span', { className: 'ui-label' }, o[1]));
+          })),
+          h('p', { className: 'label ui-label' }, !musicOn ? 'Выключена · включается в настройках или в шапке любого экрана'
+            : chord >= 0 ? 'Пять голосов над бурдоном · ' + STEP_NAMES[chord] : 'Зазвучит с первым нажатием')),
+        h('div', { className: 'block' },
+          h('h2', { className: 'title ui-title' }, 'Язык'),
+          h('div', { className: 'tiles tiles--2', role: 'group', 'aria-label': 'Язык' }, ['ru', 'en'].map(function (k) {
+            var on = lang === k;
+            return h('button', { key: k, type: 'button', lang: k, className: 'tile' + (on ? ' is-on' : ''), 'aria-pressed': on, onClick: function () { setSettings(assign(settings, { lang: k })); } },
+              h('span', { className: 'ui-label' }, S.text[k].langName));
+          })),
+          h('p', { className: 'label ui-label' }, 'Тот же выбор, что в настройках приложения')),
+        h('div', { className: 'reset' }, h(S.Button, { variant: 'quiet', onClick: reset }, 'Сначала'))));
+  }
+
+  ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script>
+</body>
+</html>

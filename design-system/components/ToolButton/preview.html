@@ -1,0 +1,22 @@
+<!-- @dsCard group="Ввод" height=120 subtitle="Активное — инверсия: тушь становится фоном" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>ToolButton — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>.sd-demo .sd-tool { width: 96px; }</style>
+</head>
+<body>
+<div id="root" class="sd-demo"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+    h('div', { className: 'sd-demo-item' }, h(S.ToolButton, { icon: 'erase', label: 'Стереть' }), h('span', { className: 'sd-demo-cap ui-label' }, 'Обычная')),
+    h('div', { className: 'sd-demo-item' }, h(S.ToolButton, { icon: 'pencil', label: 'Заметки', toggle: true, active: true }), h('span', { className: 'sd-demo-cap ui-label' }, 'Включена')),
+    h('div', { className: 'sd-demo-item' }, h(S.ToolButton, { icon: 'hint', label: 'Подсказка · 3' }), h('span', { className: 'sd-demo-cap ui-label' }, 'Со счётчиком')),
+    h('div', { className: 'sd-demo-item' }, h(S.ToolButton, { icon: 'undo', label: 'Отменить', disabled: true }), h('span', { className: 'sd-demo-cap ui-label' }, 'Недоступна'))));
+</script>
+</body>
+</html>

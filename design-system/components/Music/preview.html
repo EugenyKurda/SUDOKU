@@ -1,0 +1,66 @@
+<!-- @dsCard group="Звук" height=520 width=640 subtitle="«Тихий сад» — одна бесконечная пьеса: тона медленно нарастают и тают над бурдоном, без ударов и такта. Пентатоника ре, ми, соль, ля, си; синтезируется в браузере, без файлов; звучит только после нажатия" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Music — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>
+  .player { display: flex; flex-direction: column; align-items: center; gap: var(--space-6); padding: var(--space-8) var(--space-6); font-family: var(--font-sans); color: var(--sumi); text-align: center; }
+  .player-head { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+  .player-title { margin: 0; font-weight: inherit; }
+  .player-sub, .player-state { margin: 0; color: var(--usuzumi); }
+  .player-state { min-height: 16px; }
+  /* the scale as a 5 × 3 board: a column per step, a row per octave, the highest on top.
+     The drone's step is tinted like a matching digit; a sounding tone fills with ink while it holds */
+  .scale { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+  .scale-grid, .scale-names { display: grid; grid-template-columns: repeat(5, 56px); gap: var(--stroke-cell); }
+  .scale-grid { grid-auto-rows: 56px; border: var(--stroke-box) solid var(--sumi); background-color: var(--sen); }
+  .scale-cell { background-color: var(--kami); transition: background-color 160ms ease-out; }
+  .scale-cell.is-root { background-color: var(--kage); }
+  .scale-cell.is-lit { background-color: var(--sumi); }
+  .scale-name { color: var(--usuzumi); transition: color 160ms ease-out; }
+  .scale-name.is-root { color: var(--sumi); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+  var NAMES = ['ре', 'ми', 'соль', 'ля', 'си'];
+  function Player() {
+    var a = React.useState(false), playing = a[0], setPlaying = a[1];
+    var b = React.useState(-1), root = b[0], setRoot = b[1];
+    var c = React.useState({}), lit = c[0], setLit = c[1];
+    /* a tone's cell stays inked while it swells and holds */
+    var onNote = React.useCallback(function (e) {
+      if (e.kind === 'chord') { setRoot(e.root); return; }
+      function bump(d) { setLit(function (m) { var o = Object.assign({}, m); o[e.step] = Math.max(0, (o[e.step] || 0) + d); return o; }); }
+      bump(1);
+      setTimeout(function () { bump(-1); }, e.dur * 1000);
+    }, []);
+    function toggle() { if (playing) { setRoot(-1); setLit({}); } setPlaying(!playing); }
+    var cells = [];
+    for (var row = 0; row < 3; row++) for (var col = 0; col < 5; col++) {
+      var step = (2 - row) * 5 + col;
+      cells.push(h('span', { key: step, className: 'scale-cell' + (playing && col === root ? ' is-root' : '') + (lit[step] ? ' is-lit' : '') }));
+    }
+    return h('div', { className: 'player' },
+      h(S.Music, { playing: playing, onNote: onNote }),
+      h('div', { className: 'player-head' },
+        h('h1', { className: 'player-title heading-display' }, S.Music.title),
+        h('p', { className: 'player-sub ui-label' }, 'Пять голосов над бурдоном · без ударов и такта · без конца')),
+      h('div', { className: 'scale', 'aria-hidden': 'true' },
+        h('div', { className: 'scale-grid' }, cells),
+        h('div', { className: 'scale-names' }, NAMES.map(function (n, i) {
+          return h('span', { key: n, className: 'scale-name ui-label' + (playing && i === root ? ' is-root' : '') }, n);
+        }))),
+      h(S.Button, { variant: playing ? 'quiet' : 'sumi', 'aria-pressed': playing, onClick: toggle }, playing ? 'Остановить' : 'Слушать'),
+      h('p', { className: 'player-state ui-label' }, playing
+        ? (root >= 0 ? 'Бурдон · ' + NAMES[root] : 'Входит плавно, за четыре секунды')
+        : 'Звучит только после нажатия и входит плавно'));
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(Player));
+</script>
+</body>
+</html>

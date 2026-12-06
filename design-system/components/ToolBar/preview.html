@@ -1,0 +1,21 @@
+<!-- @dsCard group="Ввод" height=130 width=1160 subtitle="Четыре равные колонки по ширине поля; в партии без подсказок — три" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>ToolBar — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>.bar { width: 342px; } .bar .sd-tools { width: 100%; }</style>
+</head>
+<body>
+<div id="root" class="sd-demo"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+    h('div', { className: 'sd-demo-item bar' }, h(S.ToolBar, { notes: false, hints: 3 }), h('span', { className: 'sd-demo-cap ui-label' }, 'Заметки выключены · 3 подсказки')),
+    h('div', { className: 'sd-demo-item bar' }, h(S.ToolBar, { notes: true, hints: 0, canUndo: false }), h('span', { className: 'sd-demo-cap ui-label' }, 'Заметки включены · подсказки кончились')),
+    h('div', { className: 'sd-demo-item bar' }, h(S.ToolBar, { notes: false, hints: false }), h('span', { className: 'sd-demo-cap ui-label' }, 'Партия без подсказок · три инструмента'))));
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!-- @dsCard group="Главный экран" height=330 width=800 subtitle="Головоломка дня как лист отрывного календаря; внизу — один из 72 японских микросезонов" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>DayCard — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+</head>
+<body>
+<div id="root" class="sd-demo"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+
+  var DAYS = [
+    { day: 4, month: 'Декабрь', weekday: 'Пятница', dateTime: '2026-12-04', label: 'Пятница, 4 декабря', season: 'Желтеют мандарины' },
+    { day: 12, month: 'Декабрь', weekday: 'Суббота', dateTime: '2026-12-12', label: 'Суббота, 12 декабря', season: 'Медведи уходят в берлоги' }
+  ];
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, DAYS.map(function (d) {
+    return h(S.DayCard, Object.assign({ key: d.dateTime }, d));
+  })));
+</script>
+</body>
+</html>

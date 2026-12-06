@@ -1,0 +1,315 @@
+@import url("https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap");
+
+/* Судоку — component styles. Every colour, step, radius and stroke is a token from tokens.json;
+   one family (--font-sans, Geologica) sets the whole interface. */
+
+body { margin: 0; background-color: var(--kami); color: var(--sumi); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+
+[class^="sd-"], [class*=" sd-"] { box-sizing: border-box; }
+
+.sd-cell, .sd-key, .sd-tool, .sd-icon-btn, .sd-btn, .sd-pick, .sd-seg-opt, .sd-day-cell, .sd-link {
+  -webkit-appearance: none; appearance: none; margin: 0; padding: 0;
+  border: 0; border-radius: var(--radius-none); background-color: transparent;
+  color: inherit; font-family: var(--font-sans); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Icon: square caps, mitred corners ── */
+.sd-icon { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: var(--stroke-icon); stroke-linecap: square; stroke-linejoin: miter; }
+
+/* ── Board: every size on one width — 342px = 9 × cell, so a cell is 342 / n ──
+   --sd-k sets the glyph against the cell: 26 in 38 from 9 × 9 up; the small boards stay calmer */
+.sd-board-frame { display: inline-flex; justify-content: center; padding: 5px; }
+.sd-board { --sd-n: 9; --sd-cell: calc(var(--cell) * 9 / var(--sd-n)); --sd-k: calc(26 / 38); position: relative; display: grid; grid-template-columns: repeat(var(--sd-n), var(--sd-cell)); grid-template-rows: repeat(var(--sd-n), var(--sd-cell)); background-color: var(--kami-ban); }
+.sd-board--n4 { --sd-k: calc(46 / 85.5); }
+.sd-board--n6 { --sd-k: calc(34 / 57); }
+.sd-board--n8 { --sd-k: calc(28 / 42.75); }
+/* the loupe: the classic 38px cell, seen through a 9 × 9 window that follows the selection */
+.sd-board--loupe { --sd-cell: var(--cell); width: max-content; }
+.sd-board-window { position: relative; width: calc(var(--cell) * 9); height: calc(var(--cell) * 9); background-color: var(--kami-ban); }
+.sd-board-window::after { content: ""; position: absolute; inset: -0.75px; z-index: 4; border: var(--stroke-box) solid var(--sumi); pointer-events: none; }
+.sd-board-window--double::before { content: ""; position: absolute; inset: -5px; border: var(--stroke-cell) solid var(--sumi); pointer-events: none; }
+.sd-board-port { width: 100%; height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.sd-board-port::-webkit-scrollbar { display: none; }
+/* a second hairline outside the frame, like a printed puzzle */
+.sd-board--double::before { content: ""; position: absolute; inset: -5px; border: var(--stroke-cell) solid var(--sumi); pointer-events: none; }
+
+.sd-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
+.sd-line { fill: none; stroke: var(--sen); stroke-width: var(--stroke-cell); vector-effect: non-scaling-stroke; shape-rendering: crispEdges; }
+.sd-line--box { stroke: var(--sumi); stroke-width: var(--stroke-box); }
+
+.sd-cell { position: relative; display: flex; align-items: center; justify-content: center; width: var(--sd-cell, var(--cell)); height: var(--sd-cell, var(--cell)); color: var(--sumi); transition: background-color 160ms ease-out; }
+.sd-cell:focus-visible { outline: none; box-shadow: var(--focus-ring); z-index: 2; }
+.sd-cell.is-related { background-color: var(--kasumi); }
+.sd-cell.is-same { background-color: var(--kage); }
+.sd-cell.is-selected { background-color: var(--sumi); }
+
+.sd-digit { display: block; font-family: var(--font-sans); font-variant-numeric: tabular-nums; pointer-events: none; }
+.sd-board .sd-digit { font-size: calc(var(--sd-cell) * var(--sd-k)); line-height: var(--sd-cell); }
+.sd-digit--given { color: var(--sumi); }
+.sd-digit--entered { color: var(--enpitsu); }
+.sd-cell.is-selected .sd-digit, .sd-cell.is-selected .sd-note { color: var(--on-sumi); }
+
+/* marks in a near-square grid (3 × 3 for 9, 4 × 4 for 16, 6 × 5 for 26) on the inner 30/38 of the cell:
+   on 9 × 9 that is 10px squares with space-1 on every side, 4 + 30 + 4 = cell — centred both ways */
+.sd-notes { display: grid; grid-template-columns: repeat(var(--sd-note-cols, 3), minmax(0, 1fr)); grid-template-rows: repeat(var(--sd-note-rows, 3), minmax(0, 1fr)); width: 100%; height: 100%; padding: calc(var(--sd-cell, var(--cell)) * 4 / 38); font-family: var(--font-sans); color: var(--usuzumi); pointer-events: none; }
+.sd-board .sd-notes { font-size: min(calc(var(--sd-cell) * 30 / 38 / var(--sd-note-cols, 3)), calc(var(--cell) * 16 / 38)); line-height: 1; }
+.sd-note { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
+
+.sd-board-veil { position: absolute; inset: 1px; z-index: 3; display: flex; align-items: center; justify-content: center; background-color: var(--kami-ban); }
+.sd-veil-title { font-family: var(--font-sans); color: var(--sumi); }
+
+/* ── NumberPad: up to 9 keys stand under the columns; past 9 the rows are balanced (26 = 9 + 8 + 9) ── */
+.sd-pad { --sd-key: calc(var(--cell) * 9 / var(--sd-per-row, 9)); display: flex; flex-direction: column; align-items: center; }
+.sd-pad-row { display: flex; justify-content: center; }
+.sd-key { display: flex; align-items: center; justify-content: center; width: var(--sd-key); padding: var(--space-2) 0; color: var(--sumi); transition: background-color 120ms ease-out; }
+.sd-key-digit { font-family: var(--font-sans); font-variant-numeric: tabular-nums; color: var(--sumi); }
+.sd-key:hover:not(:disabled) { background-color: var(--kasumi); }
+.sd-key:active:not(:disabled) { background-color: var(--kage); }
+.sd-key:focus-visible { outline: none; position: relative; z-index: 1; box-shadow: var(--focus-ring); }
+.sd-key.is-active, .sd-key.is-active:hover:not(:disabled) { background-color: var(--sumi); }
+.sd-key.is-active .sd-key-digit { color: var(--on-sumi); }
+.sd-key.is-done { cursor: default; }
+.sd-key.is-done .sd-key-digit { color: var(--sen); }
+.sd-pad--rows2 .sd-key { padding: 5px 0; }
+.sd-pad--rows3 .sd-key { padding: 2px 0; }
+
+/* ── ToolBar ── */
+.sd-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.sd-tool { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); color: var(--sumi); }
+.sd-tool-well { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; transition: background-color 160ms ease-out, color 160ms ease-out; }
+.sd-tool:hover:not(:disabled) .sd-tool-well { background-color: var(--kasumi); }
+.sd-tool.is-on .sd-tool-well, .sd-tool.is-on:hover .sd-tool-well { background-color: var(--sumi); color: var(--on-sumi); }
+.sd-tool:focus-visible { outline: none; }
+.sd-tool:focus-visible .sd-tool-well { box-shadow: var(--focus-ring); }
+.sd-tool-label { font-family: var(--font-sans); color: var(--usuzumi); white-space: nowrap; }
+.sd-tool.is-on .sd-tool-label { color: var(--sumi); }
+.sd-tool:disabled { cursor: default; }
+.sd-tool:disabled .sd-tool-well, .sd-tool:disabled .sd-tool-label { color: var(--sen); }
+
+/* ── Navigation & header: one centre axis ── */
+.sd-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; color: var(--sumi); }
+.sd-icon-btn:hover { background-color: var(--kasumi); }
+.sd-icon-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sd-icon-btn.is-on, .sd-icon-btn.is-on:hover { background-color: var(--sumi); color: var(--on-sumi); }
+.sd-icon-btn:disabled { cursor: default; background-color: transparent; color: var(--sen); }
+
+.sd-header { display: flex; flex-direction: column; }
+.sd-nav { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; justify-items: center; height: 44px; padding: 0 var(--space-2); }
+/* two buttons sharing the centre (the loupe and the music), the pair on the axis */
+.sd-nav-pair { display: flex; gap: var(--space-2); }
+.sd-header-titles { display: flex; flex-direction: column; align-items: center; padding: var(--space-2) var(--space-4) 0; text-align: center; }
+.sd-header-title { margin: 0; font-family: var(--font-sans); font-weight: inherit; color: var(--sumi); }
+.sd-header-date { margin: 2px 0 0; font-family: var(--font-sans); color: var(--usuzumi); }
+
+.sd-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: calc(var(--cell) * 9); margin: var(--space-6) auto 0; padding: 0; }
+.sd-stat { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.sd-stat-term { font-family: var(--font-sans); color: var(--usuzumi); }
+.sd-stat-value { display: flex; align-items: center; justify-content: center; height: 24px; margin: 0; }
+
+/* ── Seal ── */
+.sd-seal { display: inline-flex; flex: none; border-radius: var(--radius-none); }
+.sd-seal svg { display: block; width: 100%; height: 100%; }
+.sd-seal line { stroke-width: var(--stroke-cell); vector-effect: non-scaling-stroke; shape-rendering: crispEdges; }
+.sd-seal--solid { background-color: var(--sumi); }
+.sd-seal--solid line { stroke: var(--on-sumi); }
+.sd-seal--outline { border: var(--stroke-box) solid var(--sumi); }
+.sd-seal--outline line { stroke: var(--sumi); }
+
+/* ── Marks: the depth of a level and the steps of the tutorial ── */
+.sd-steps { display: inline-flex; align-items: center; gap: var(--space-1); }
+.sd-mark { display: block; width: var(--sd-mark, 8px); height: var(--sd-mark, 8px); border: var(--stroke-cell) solid var(--sen); border-radius: var(--radius-none); }
+.sd-mark.is-on { border-color: var(--sumi); background-color: var(--sumi); }
+
+/* ── Difficulty / Timer ── */
+.sd-level { font-family: var(--font-sans); color: var(--sumi); white-space: nowrap; }
+.sd-timer { font-family: var(--font-sans); font-variant-numeric: tabular-nums; color: var(--sumi); }
+.sd-timer.is-paused { color: var(--usuzumi); }
+
+/* ── Button ── */
+.sd-btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--space-12); padding: 0 var(--space-6); border: var(--stroke-cell) solid var(--sumi); transition: background-color 160ms ease-out; }
+.sd-btn--sumi { background-color: var(--sumi); color: var(--on-sumi); }
+.sd-btn--quiet { background-color: transparent; color: var(--sumi); }
+.sd-btn--quiet:hover { background-color: var(--kasumi); }
+.sd-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sd-btn:disabled { cursor: default; border-color: var(--sen); background-color: transparent; color: var(--sen); }
+.sd-btn-label { font-family: var(--font-sans); letter-spacing: 0.04em; }
+
+/* ── Screens ── */
+.sd-screen { display: flex; flex-direction: column; width: 100%; height: 100%; background-color: var(--kami); color: var(--sumi); font-family: var(--font-sans); }
+.sd-screen-board { display: flex; justify-content: center; padding-top: var(--space-6); }
+.sd-screen-gap { flex: 1 1 var(--space-6); min-height: var(--space-4); }
+.sd-screen-controls { display: flex; flex-direction: column; align-items: center; gap: var(--space-6); padding-bottom: var(--space-6); }
+.sd-screen-controls > * { width: calc(var(--cell) * 9); }
+.sd-screen > :not(.sd-screen-gap) { flex-shrink: 0; }
+.sd-screen-controls--pair { gap: var(--space-3); }
+/* boards past 9 × 9 take a taller pad: the steps around them tighten from space-6 to space-4 */
+.sd-screen--large .sd-stats { margin-top: var(--space-4); }
+.sd-screen--large .sd-screen-board { padding-top: var(--space-4); }
+.sd-screen--large .sd-screen-controls { gap: var(--space-4); padding-bottom: var(--space-4); }
+
+.sd-solved-head { display: flex; flex-direction: column; align-items: center; padding: var(--space-2) var(--space-4) 0; text-align: center; }
+.sd-solved-title { margin: var(--space-4) 0 0; font-family: var(--font-sans); font-weight: inherit; color: var(--sumi); }
+.sd-screen-board--solved { padding-top: var(--space-6); }
+.sd-stats--solved { margin-top: var(--space-6); }
+
+.sd-num { font-family: var(--font-sans); font-variant-numeric: tabular-nums; color: var(--sumi); }
+.sd-section-label { margin: 0; font-family: var(--font-sans); color: var(--usuzumi); text-align: center; }
+
+/* ── SplashScreen: the seal at the exact centre, its nine cells inking in ──
+   only tone changes (the motion rule): each cell fades kage → sumi in 160ms ease-out;
+   centre, corners, sides 240ms apart, a 2.4s loop; reduced motion shows the finished seal */
+.sd-splash { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background-color: var(--kami); color: var(--sumi); font-family: var(--font-sans); }
+.sd-splash-center { position: relative; }
+.sd-splash-mark { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: var(--stroke-box); width: calc(var(--cell) * 3); height: calc(var(--cell) * 3); }
+.sd-splash-cell { position: relative; background-color: var(--kage); }
+.sd-splash-cell::after { content: ""; position: absolute; inset: 0; background-color: var(--sumi); opacity: 0; }
+.sd-splash--animate .sd-splash-cell::after { animation: sd-ink 2400ms ease-out infinite; animation-delay: var(--sd-delay, 0ms); }
+.sd-splash--still .sd-splash-cell::after { opacity: 1; }
+@keyframes sd-ink {
+  0%, 5% { opacity: 0; }
+  11.67%, 70% { opacity: 1; }
+  76.67%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-splash--animate .sd-splash-cell::after { animation: none; opacity: 1; }
+}
+.sd-splash-words { position: absolute; top: calc(100% + var(--space-8)); left: 50%; display: flex; flex-direction: column; align-items: center; width: min-content; transform: translateX(-50%); text-align: center; }
+.sd-splash-title { margin: 0; padding-left: .02em; color: var(--sumi); white-space: nowrap; }
+/* the motto is never wider than the title: 12/16, it wraps inside the title's width */
+.sd-splash-words .sd-splash-tag { margin: var(--space-2) 0 0; color: var(--usuzumi); font-size: 12px; line-height: 16px; text-wrap: balance; }
+
+/* ── DayCard: a tear-off page in the board's double frame ──
+   hairline outer edge 5px from the frame's centre line, exactly as on the board */
+.sd-day { position: relative; display: flex; flex-direction: column; align-items: center; width: calc(var(--cell) * 9); margin: 5px; padding: var(--space-6) var(--space-4); background-color: var(--kami-ban); border: var(--stroke-box) solid var(--sumi); text-align: center; }
+.sd-day::before { content: ""; position: absolute; inset: -5.75px; border: var(--stroke-cell) solid var(--sumi); pointer-events: none; }
+.sd-day-date { display: flex; flex-direction: column; align-items: center; }
+.sd-day-month, .sd-day-week { font-family: var(--font-sans); color: var(--usuzumi); }
+.sd-day-num { margin: var(--space-1) 0; font-family: var(--font-sans); font-variant-numeric: tabular-nums; color: var(--sumi); }
+.sd-day-season { margin: var(--space-6) 0 0; font-family: var(--font-sans); color: var(--usuzumi); }
+
+/* ── LevelPicker: four equal columns on the 9-cell width ── */
+.sd-picker { display: grid; grid-template-columns: repeat(4, 1fr); width: calc(var(--cell) * 9); }
+.sd-pick { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; color: var(--sumi); transition: background-color 160ms ease-out; }
+.sd-pick:hover { background-color: var(--kasumi); }
+.sd-pick:active { background-color: var(--kage); }
+.sd-pick:focus-visible { outline: none; position: relative; z-index: 1; box-shadow: var(--focus-ring); }
+.sd-pick-marks { display: inline-flex; gap: var(--space-1); }
+.sd-pick-label { font-family: var(--font-sans); color: var(--sumi); }
+.sd-pick.is-on, .sd-pick.is-on:hover { background-color: var(--sumi); }
+.sd-pick.is-on .sd-pick-label { color: var(--on-sumi); }
+.sd-pick.is-on .sd-mark { border-color: var(--on-sumi); }
+.sd-pick.is-on .sd-mark.is-on { background-color: var(--on-sumi); }
+
+/* ── HomeScreen: header, today's page, then new game and the record ── */
+.sd-home-daily { display: flex; flex-direction: column; align-items: center; }
+.sd-home-daily > .sd-section-label { margin-bottom: var(--space-3); }
+.sd-home-daily > .sd-btn { width: calc(var(--cell) * 9); margin-top: var(--space-6); }
+.sd-home-foot { display: flex; flex-direction: column; align-items: center; gap: var(--space-8); padding-bottom: var(--space-6); }
+.sd-home-new { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
+.sd-stats--home { margin-top: 0; }
+/* the sections as tabs under the title: two equal cells on the board width, hairlines above, below and between */
+.sd-home-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: calc(var(--cell) * 9); margin: var(--space-4) auto 0; border-top: var(--stroke-cell) solid var(--sen); border-bottom: var(--stroke-cell) solid var(--sen); }
+.sd-home-tabs .sd-link + .sd-link { border-left: var(--stroke-cell) solid var(--sen); }
+.sd-home-tabs .sd-link:focus-visible { position: relative; z-index: 1; }
+.sd-link { display: flex; align-items: center; justify-content: center; height: 44px; font-family: var(--font-sans); color: var(--usuzumi); transition: background-color 160ms ease-out, color 160ms ease-out; }
+.sd-link:hover { background-color: var(--kasumi); color: var(--sumi); }
+.sd-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* ── OverScreen ── */
+.sd-over-title { max-width: 300px; }
+
+/* ── Segmented: equal cells, hairlines between; the chosen one inverts. Grid form for the 16 sizes ── */
+.sd-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--stroke-cell); width: calc(var(--cell) * 9); border: var(--stroke-cell) solid var(--sen); background-color: var(--sen); }
+.sd-seg--grid { grid-auto-flow: row; grid-template-columns: repeat(var(--sd-cols), minmax(0, 1fr)); }
+.sd-seg-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: var(--space-12); padding: var(--space-2) var(--space-1); background-color: var(--kami); color: var(--sumi); transition: background-color 160ms ease-out, color 160ms ease-out; }
+.sd-seg--grid .sd-seg-opt { min-height: 44px; padding: 0 var(--space-1); }
+.sd-seg-opt.has-glyph { min-height: 56px; gap: var(--space-1); padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.sd-seg-opt:hover { background-color: var(--kasumi); }
+.sd-seg-opt:focus-visible { outline: none; position: relative; z-index: 1; box-shadow: var(--focus-ring); }
+.sd-seg-opt.is-on, .sd-seg-opt.is-on:hover { background-color: var(--sumi); color: var(--on-sumi); }
+.sd-seg-label { font-family: var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sd-seg-glyph { display: flex; align-items: center; justify-content: center; height: 20px; }
+.sd-swatch { display: block; width: 20px; height: 20px; border: var(--stroke-cell) solid var(--sumi); background-color: var(--kami); }
+.sd-swatch-pair { display: inline-flex; }
+.sd-swatch-pair .sd-swatch { width: 10px; }
+.sd-swatch-pair .sd-swatch + .sd-swatch { border-left: 0; }
+
+/* ── SettingsScreen ── */
+/* the gutter, where a scrollbar takes room at all, is kept on both sides: the column stays on the axis */
+.sd-screen--settings, .sd-screen--newgame, .sd-screen--stats, .sd-screen--calendar { overflow-y: auto; scrollbar-gutter: stable both-edges; }
+/* a screen that scrolls keeps its top bar: back and the music switch stay at hand */
+.sd-screen--settings > .sd-header, .sd-screen--newgame > .sd-header, .sd-screen--stats > .sd-header, .sd-screen--calendar > .sd-header { position: sticky; top: 0; z-index: 2; padding-bottom: var(--space-2); background-color: var(--kami); }
+/* 8px under the pinned bar + 8px here: the same 16px from the title to the first setting */
+.sd-settings { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding-top: var(--space-2); }
+.sd-set { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.sd-set-note { margin: 0; font-family: var(--font-sans); color: var(--usuzumi); text-align: center; }
+
+/* ── StatsScreen & TimeChart: one series, square bars on a recessive baseline ── */
+.sd-stats-block { display: flex; flex-direction: column; align-items: center; gap: var(--space-6); }
+.sd-stats--flat { margin-top: 0; }
+.sd-chart { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: calc(var(--cell) * 9); margin: 0 auto; }
+.sd-chart-cap { margin: 0; min-height: 14px; font-family: var(--font-sans); color: var(--usuzumi); text-align: center; }
+.sd-chart-cap.is-live { color: var(--sumi); }
+.sd-chart-svg { display: block; overflow: visible; }
+.sd-chart-base { stroke: var(--sen); stroke-width: var(--stroke-cell); shape-rendering: crispEdges; }
+.sd-chart-avg { stroke: var(--usuzumi); stroke-width: var(--stroke-cell); stroke-dasharray: 2 3; shape-rendering: crispEdges; }
+.sd-chart-bar { fill: var(--sumi); }
+.sd-chart-bar--open { fill: none; stroke: var(--sumi); stroke-width: var(--stroke-cell); }
+.sd-chart-miss { fill: var(--sen); }
+.sd-chart-hit { fill: transparent; outline: none; cursor: default; }
+.sd-chart-col.is-hover .sd-chart-hit { fill: var(--kasumi); }
+.sd-chart-hit:focus-visible { stroke: var(--sumi); stroke-width: 2px; }
+.sd-chart-axis { display: grid; grid-template-columns: 1fr auto 1fr; width: 100%; font-family: var(--font-sans); color: var(--usuzumi); }
+.sd-chart-axis > :first-child { text-align: left; }
+.sd-chart-axis > :last-child { text-align: right; }
+.sd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.sd-levels { display: grid; grid-template-columns: repeat(4, 1fr); width: calc(var(--cell) * 9); margin: 0 auto; }
+.sd-level-col { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.sd-level-name { font-family: var(--font-sans); color: var(--sumi); }
+.sd-level-best { font-family: var(--font-sans); font-variant-numeric: tabular-nums; color: var(--usuzumi); }
+.sd-screen-foot { flex: none; height: var(--space-6); }
+
+/* ── CalendarScreen & MonthGrid: the month on the board's lines, square days ── */
+.sd-cal { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
+.sd-cal-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; justify-items: center; width: calc(var(--cell) * 9); }
+.sd-cal-title { margin: 0; font-family: var(--font-sans); color: var(--sumi); }
+.sd-month { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: calc(var(--cell) * 9); }
+.sd-month-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); width: 100%; }
+.sd-month-week > span { font-family: var(--font-sans); color: var(--usuzumi); text-align: center; }
+.sd-month-grid { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: calc(var(--cell) * 9 / 7); width: 100%; background-color: var(--kami-ban); }
+.sd-day-cell { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; color: var(--sumi); transition: background-color 160ms ease-out, color 160ms ease-out; }
+.sd-day-cell-num { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.sd-day-cell:hover:not(:disabled):not(.is-selected) { background-color: var(--kasumi); }
+.sd-day-cell:focus-visible { outline: none; z-index: 2; box-shadow: var(--focus-ring); }
+.sd-day-cell.is-solved, .sd-day-cell.is-solved:hover { background-color: var(--kage); }
+.sd-day-cell.is-progress::after { content: ""; position: absolute; left: 50%; bottom: 6px; width: 6px; height: 6px; margin-left: -3px; background-color: currentColor; }
+.sd-day-cell.is-missed { color: var(--usuzumi); }
+.sd-day-cell.is-future { cursor: default; color: var(--sen); }
+.sd-day-cell.is-today { box-shadow: inset 0 0 0 var(--stroke-box) var(--sumi); }
+.sd-day-cell.is-selected { background-color: var(--sumi); color: var(--on-sumi); }
+.sd-day-cell.is-today.is-selected { box-shadow: inset 0 0 0 var(--stroke-box) var(--sumi), inset 0 0 0 3px var(--on-sumi); }
+.sd-month-legend { display: flex; justify-content: center; gap: var(--space-6); margin-top: var(--space-2); font-family: var(--font-sans); color: var(--usuzumi); }
+.sd-month-legend > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.sd-month-legend i { position: relative; display: block; width: 12px; height: 12px; }
+.sd-key-solved { background-color: var(--kage); }
+.sd-key-progress { background-color: var(--kami-ban); box-shadow: inset 0 0 0 var(--stroke-cell) var(--sen); }
+.sd-key-progress::after { content: ""; position: absolute; left: 3px; top: 3px; width: 6px; height: 6px; background-color: var(--sumi); }
+.sd-key-today { background-color: var(--kami-ban); box-shadow: inset 0 0 0 var(--stroke-box) var(--sumi); }
+.sd-cal-day { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding-bottom: var(--space-6); text-align: center; }
+.sd-cal-date { margin: 0; font-family: var(--font-sans); color: var(--sumi); }
+.sd-cal-season { margin: 0; font-family: var(--font-sans); color: var(--usuzumi); }
+.sd-cal-status { margin: var(--space-1) 0 var(--space-4); font-family: var(--font-sans); color: var(--usuzumi); }
+.sd-cal-day > .sd-btn { width: calc(var(--cell) * 9); }
+
+/* ── TutorialScreen: a 4 × 4 board, one rule per step ── */
+.sd-tut-head { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-6) 0; text-align: center; }
+.sd-tut-title { margin: 0; font-family: var(--font-sans); font-weight: inherit; color: var(--sumi); }
+.sd-tut-text { max-width: calc(var(--cell) * 9); min-height: 44px; margin: 0; font-family: var(--font-sans); color: var(--enpitsu); }
+.sd-tut-msg { min-height: 14px; margin: var(--space-4) 0 0; font-family: var(--font-sans); color: var(--usuzumi); text-align: center; }
+.sd-tut-msg.is-ok { color: var(--sumi); }
+
+/* ── Preview helpers (cards only) ── */
+.sd-demo { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: var(--space-8); padding: var(--space-6); }
+.sd-demo-item { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.sd-demo-cap { font-family: var(--font-sans); color: var(--usuzumi); text-align: center; }
+.sd-demo-swatch { display: inline-flex; border: var(--stroke-cell) solid var(--sen); background-color: var(--kami-ban); }

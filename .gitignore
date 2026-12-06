@@ -1,0 +1,8 @@
+# macOS
+.DS_Store
+
+# local game history written by generator/new-game.js
+generator/games.json*
+
+# Python
+__pycache__/

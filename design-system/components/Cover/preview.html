@@ -1,0 +1,54 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Судоку</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--kami); color: var(--sumi); font-family: var(--font-sans); overflow: hidden; }
+  .cover { position: relative; width: 960px; height: 288px; overflow: hidden; }
+  /* the band: full width across the top, mirrored about x = 480 */
+  .band { position: absolute; top: 0; left: 0; width: 960px; height: 114px; }
+  .band svg { display: block; width: 960px; height: 114px; }
+  .blk { rx: var(--radius-none); }
+  .ink { fill: var(--sumi); }
+  .wash { fill: var(--usuzumi); }
+  .shade { fill: var(--kage); }
+  /* the ground cut out of the blocks at the board's own pitch */
+  .cut { fill: none; stroke: var(--kami); stroke-width: var(--stroke-box); }
+  /* name and tagline on the same axis, under the band */
+  .words { position: absolute; left: 0; right: 0; bottom: var(--space-6); display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .name { margin: 0; padding-left: .02em; font-size: 96px; line-height: .95; font-weight: 300; letter-spacing: .02em; color: var(--sumi); }
+  .tag { margin: var(--space-2) 0 0; font-size: 14px; line-height: 20px; color: var(--usuzumi); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="band" aria-hidden="true">
+<svg viewBox="0 0 960 114" width="960" height="114">
+<!--
+  blocks      sumi 114×114 (cell × 3: one 3×3 box, the ink people know it by) · usuzumi 114×76 ×2 · kage 309×38 ×2 bled off both sides — ink and two of its dilutions, ≈19% of 960×288
+  arrangement a top band mirrored about x = 480 and hung from the top edge, 3 → 2 → 1 cells deep toward the edges: a V pointing at the centred name, symmetric like every screen
+  pattern     the ground cut out of the blocks, from «Тонкие прямые линии» and the board itself: four kami rules at cell pitch (rows 38 and 76, columns 461 and 499) turn the sumi block into the seal
+  scales      sides in cell (38px) multiples; rules stroke-box; corners radius-none; the name a space-6+ step under the band, bottom inset space-6
+-->
+<rect class="shade blk" x="0" y="0" width="309" height="38"/>
+<rect class="shade blk" x="651" y="0" width="309" height="38"/>
+<rect class="wash blk" x="309" y="0" width="114" height="76"/>
+<rect class="wash blk" x="537" y="0" width="114" height="76"/>
+<rect class="ink blk" x="423" y="0" width="114" height="114"/>
+<line class="cut" x1="309" y1="38" x2="651" y2="38"/>
+<line class="cut" x1="423" y1="76" x2="537" y2="76"/>
+<line class="cut" x1="461" y1="0" x2="461" y2="114"/>
+<line class="cut" x1="499" y1="0" x2="499" y2="114"/>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">Судоку</h1>
+<p class="tag">Цифры должны оставаться одинокими.</p>
+</div>
+</div>
+</body>
+</html>

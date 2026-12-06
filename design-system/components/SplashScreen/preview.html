@@ -1,0 +1,48 @@
+<!-- @dsCard group="Экраны" height=980 width=940 subtitle="Экран загрузки после нажатия на иконку: печать в центре наливается тушью — центр, углы, стороны — и снова светлеет" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SplashScreen — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>
+  body { background-color: var(--kasumi); }
+  .stage { display: grid; grid-template-columns: repeat(2, auto); justify-content: center; gap: 48px; padding: 40px 24px 32px; }
+  .shot { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 0; }
+  /* the phone carries its own theme; the caption stays in the page's */
+  .device { padding: 9px; border: var(--stroke-cell) solid var(--sen); border-radius: 64px; background-color: var(--kami-ban); }
+  /* the splash covers the whole glass, so the seal sits at the true centre of the screen */
+  .screen { position: relative; width: 390px; height: 844px; border-radius: 55px; overflow: hidden; background-color: var(--kami); box-shadow: 0 0 0 1px var(--kage); }
+  .full { position: absolute; inset: 0; display: flex; }
+  .home { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; height: 30px; }
+  .home::after { content: ""; width: 134px; height: 4px; background-color: var(--sumi); }
+  .caption { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--usuzumi); }
+  .caption b { font-weight: 500; color: var(--sumi); }
+</style>
+</head>
+<body>
+<div id="root" class="stage"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+
+  function Phone(p) {
+    return h('figure', { className: 'shot' },
+      h('div', { className: 'device', 'data-theme': p.theme },
+        h('div', { className: 'screen' },
+          h('div', { className: 'full' }, h(S.SplashScreen)),
+          h('div', { className: 'home', 'aria-hidden': 'true' }))),
+      h('figcaption', { className: 'caption' },
+        h('b', { className: 'ui-label' }, p.title),
+        h('span', { className: 'ui-label' }, p.note)));
+  }
+
+  var THEMES = [
+    ['light', 'Бумага', 'тушь на рисовой бумаге'],
+    ['dark', 'Лак', 'белила на чёрном лаке']
+  ];
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, THEMES.map(function (v) {
+    return h(Phone, { key: v[0], theme: v[0], title: v[1], note: v[2] });
+  })));
+</script>
+</body>
+</html>

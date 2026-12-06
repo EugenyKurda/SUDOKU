@@ -1,0 +1,22 @@
+<!-- @dsCard group="Ввод" height=560 subtitle="До 9 знаков клавиши стоят под столбцами поля; дальше — ряды, ровные по обеим осям: 16 = 8 + 8, 26 = 9 + 8 + 9" -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>NumberPad — preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;400;500&display=swap">
+<style>.sd-demo { flex-direction: column; align-items: center; gap: 24px; }</style>
+</head>
+<body>
+<div id="root" class="sd-demo"></div>
+<script>
+  var S = window.Sudoku, h = React.createElement;
+  function item(el, cap) { return h('div', { className: 'sd-demo-item' }, el, h('span', { className: 'sd-demo-cap ui-label' }, cap)); }
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+    item(h(S.NumberPad, { done: [4, 7] }), '9 × 9 · обычный ввод, 4 и 7 отыграны'),
+    item(h(S.NumberPad, { size: 4, active: 3 }), '4 × 4 · сначала цифра, выбрана 3'),
+    item(h(S.NumberPad, { size: 16, done: [3] }), '16 × 16 · буквы A–P в два ряда, C отыграна'),
+    item(h(S.NumberPad, { size: 26 }), '26 × 26 · весь алфавит в три ряда')));
+</script>
+</body>
+</html>
