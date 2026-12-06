@@ -14,6 +14,7 @@ import '../ui/controls.dart';
 import '../ui/icons.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'heading.dart';
 import 'over_screen.dart';
 import 'solved_screen.dart';
 
@@ -111,6 +112,7 @@ class _GameScreenState extends ConsumerState<GameScreen> with WidgetsBindingObse
     final large = g.size >= 10;
     final gap = large ? Tokens.space4 : Tokens.space6;
     final playing = g.isPlaying;
+    final head = headingOf(g, t, ref.watch(todayProvider));
 
     final timeTerm = switch (g.rules.timer) {
       TimerMode.up => (t.time, clockText(g.clock)),
@@ -151,9 +153,9 @@ class _GameScreenState extends ConsumerState<GameScreen> with WidgetsBindingObse
                       ),
                     ),
                     const SizedBox(height: Tokens.space2),
-                    InkText(t.newGame, InkType.uiTitle, color: (c) => c.sumi),
+                    InkText(head.title, InkType.uiTitle, color: (c) => c.sumi),
                     const SizedBox(height: 2),
-                    InkText(sizeLabel(g.size), InkType.uiLabel, color: (c) => c.usuzumi),
+                    InkText(head.sub, InkType.uiLabel, color: (c) => c.usuzumi),
                     SizedBox(height: gap),
                     StatRow(
                       items: [(t.level, t.levelName(g.rules.level)), timeTerm],

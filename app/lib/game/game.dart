@@ -107,6 +107,9 @@ class Game {
   final GameStatus status;
   final DateTime createdAt;
 
+  /// The daily puzzle's date ("2026-12-06"), or null for a new game.
+  final String? day;
+
   const Game({
     required this.id,
     required this.rules,
@@ -124,6 +127,7 @@ class Game {
     required this.elapsed,
     required this.status,
     required this.createdAt,
+    this.day,
   });
 
   factory Game.start({
@@ -132,6 +136,7 @@ class Game {
     required String givens,
     required String solution,
     required String fingerprint,
+    String? day,
     DateTime? now,
   }) {
     final n = rules.size;
@@ -152,6 +157,7 @@ class Game {
       elapsed: 0,
       status: GameStatus.play,
       createdAt: now ?? DateTime.now().toUtc(),
+      day: day,
     );
   }
 
@@ -159,6 +165,7 @@ class Game {
   bool get canUndo => history.isNotEmpty;
   int? get hintsUsed => hints == null ? null : Rules.hintsPerGame - hints!;
   bool get isPlaying => status == GameStatus.play;
+  bool get isDaily => day != null;
 
   /// The clock as shown: elapsed on a stopwatch, the time left on a countdown.
   int get clock => rules.timer == TimerMode.down ? (rules.limit * 60 - elapsed).clamp(0, 1 << 30) : elapsed;
@@ -210,6 +217,7 @@ class Game {
     elapsed: elapsed ?? this.elapsed,
     status: status ?? this.status,
     createdAt: createdAt,
+    day: day,
   );
 
   Snapshot get _snap => Snapshot(entries, notes);
@@ -343,6 +351,7 @@ class Game {
     givens: cellsToString(givens),
     solution: cellsToString(solution),
     fingerprint: fingerprint,
+    day: day,
     now: createdAt,
   );
 
@@ -363,6 +372,7 @@ class Game {
     'elapsed': elapsed,
     'status': status.name,
     'createdAt': createdAt.toIso8601String(),
+    if (day != null) 'day': day,
     // undo survives a restart of the app, up to the last 100 moves
     'history': [
       for (final s in history.length > 100 ? history.sublist(history.length - 100) : history)
@@ -397,5 +407,9 @@ class Game {
     elapsed: j['elapsed'] as int? ?? 0,
     status: GameStatus.values.asNameMap()[j['status']] ?? GameStatus.play,
     createdAt: DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now().toUtc(),
+    day: j['day'] as String?,
   );
+
+  /// A finished game is kept without its undo history.
+  Game get compact => isPlaying || history.isEmpty ? this : copyWith(history: const []);
 }

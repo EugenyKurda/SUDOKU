@@ -100,7 +100,7 @@ class NavBar extends StatelessWidget {
   }
 }
 
-/// The music switch: one setting with the line in Settings. Sound itself arrives later.
+/// The music switch: one setting with the line in Settings.
 class MusicToggle extends StatelessWidget {
   final bool on;
   final VoidCallback onTap;
@@ -278,22 +278,31 @@ class Segmented<T> extends StatelessWidget {
   }
 }
 
-/// Level depth as squares: one filled for Easy, four for Master.
+/// Level depth as squares: one filled for Easy, four for Master. Also the tutorial's steps.
 class LevelMarks extends StatelessWidget {
   final int level;
   final Color on;
   final Color off;
-  const LevelMarks({super.key, required this.level, required this.on, required this.off});
+  final int count;
+  final double mark;
+  const LevelMarks({
+    super.key,
+    required this.level,
+    required this.on,
+    required this.off,
+    this.count = 4,
+    this.mark = 6,
+  });
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      for (var i = 0; i < 4; i++) ...[
-        if (i > 0) const SizedBox(width: 3),
+      for (var i = 0; i < count; i++) ...[
+        if (i > 0) SizedBox(width: mark > 6 ? Tokens.space1 : 3),
         Container(
-          width: 6,
-          height: 6,
+          width: mark,
+          height: mark,
           decoration: BoxDecoration(
             color: i < level ? on : null,
             border: Border.all(color: i < level ? on : off, width: Tokens.strokeCell),
