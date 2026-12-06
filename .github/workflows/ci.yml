@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: JS generator check
+        run: node generator/check.js 4 9 16
+      - name: Engine golden answers are up to date
+        run: |
+          node packages/sudoku_engine/tool/make_golden.js > /tmp/golden.json
+          diff -q /tmp/golden.json packages/sudoku_engine/test/golden.json
+      - name: Engine tests
+        working-directory: packages/sudoku_engine
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+      - name: Tokens are generated from tokens.json
+        working-directory: app
+        run: |
+          flutter pub get
+          dart run tool/gen_tokens.dart
+          dart format lib/ui/tokens.g.dart
+          git diff --exit-code lib/ui/tokens.g.dart
+      - name: App analyze and tests
+        working-directory: app
+        run: |
+          flutter analyze
+          flutter test

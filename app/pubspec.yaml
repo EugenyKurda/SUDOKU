@@ -1,0 +1,33 @@
+name: sudoku
+description: "Судоку: тушь на бумаге. Поля от 4 × 4 до 26 × 26, офлайн."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.0.0
+  shared_preferences: ^2.3.0
+  crypto: ^3.0.3
+  sudoku_engine:
+    path: ../packages/sudoku_engine
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  fonts:
+    - family: Geologica
+      fonts:
+        - asset: assets/fonts/Geologica-300.ttf
+          weight: 300
+        - asset: assets/fonts/Geologica-400.ttf
+          weight: 400
+        - asset: assets/fonts/Geologica-500.ttf
+          weight: 500

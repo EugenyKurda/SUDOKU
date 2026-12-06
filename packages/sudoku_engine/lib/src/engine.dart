@@ -18,8 +18,22 @@ const List<int> sizes = [4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 21, 22, 24, 25,
 
 /// Rows × columns of one box for each size.
 const Map<int, List<int>> boxes = {
-  4: [2, 2], 6: [2, 3], 8: [2, 4], 9: [3, 3], 10: [2, 5], 12: [3, 4], 14: [2, 7], 15: [3, 5],
-  16: [4, 4], 18: [3, 6], 20: [4, 5], 21: [3, 7], 22: [2, 11], 24: [4, 6], 25: [5, 5], 26: [2, 13],
+  4: [2, 2],
+  6: [2, 3],
+  8: [2, 4],
+  9: [3, 3],
+  10: [2, 5],
+  12: [3, 4],
+  14: [2, 7],
+  15: [3, 5],
+  16: [4, 4],
+  18: [3, 6],
+  20: [4, 5],
+  21: [3, 7],
+  22: [2, 11],
+  24: [4, 6],
+  25: [5, 5],
+  26: [2, 13],
 };
 
 // Techniques, simplest first. The solver always takes the simplest step
@@ -28,8 +42,12 @@ const int _hidden = 1, _naked = 2, _locked = 4, _npair = 8, _hpair = 16, _advanc
 const int _singles = _hidden | _naked;
 const int _basic = _singles | _locked | _npair | _hpair;
 const List<(int, String)> _techniques = [
-  (_hidden, 'hidden-single'), (_naked, 'naked-single'), (_locked, 'locked-candidates'),
-  (_npair, 'naked-pair'), (_hpair, 'hidden-pair'), (_advanced, 'advanced'),
+  (_hidden, 'hidden-single'),
+  (_naked, 'naked-single'),
+  (_locked, 'locked-candidates'),
+  (_npair, 'naked-pair'),
+  (_hpair, 'hidden-pair'),
+  (_advanced, 'advanced'),
 ];
 
 /// Technique names, simplest first.
@@ -136,8 +154,20 @@ class _Geo {
   final Int32List unitCells;
   final Int32List peerStart;
   final Int32List peers;
-  _Geo(this.n, this.n2, this.br, this.bc, this.stacks, this.bands, this.full, this.units, this.unitsOf,
-      this.unitCells, this.peerStart, this.peers);
+  _Geo(
+    this.n,
+    this.n2,
+    this.br,
+    this.bc,
+    this.stacks,
+    this.bands,
+    this.full,
+    this.units,
+    this.unitsOf,
+    this.unitCells,
+    this.peerStart,
+    this.peers,
+  );
 }
 
 final Map<int, _Geo> _geoCache = {};
@@ -174,8 +204,20 @@ _Geo _geometry(int n) {
     list.addAll(seen);
   }
   peerStart[n2] = list.length;
-  return _geoCache[n] = _Geo(n, n2, br, bc, stacks, bands, (1 << n) - 1, units, unitsOf, unitCells, peerStart,
-      Int32List.fromList(list));
+  return _geoCache[n] = _Geo(
+    n,
+    n2,
+    br,
+    bc,
+    stacks,
+    bands,
+    (1 << n) - 1,
+    units,
+    unitsOf,
+    unitCells,
+    peerStart,
+    Int32List.fromList(list),
+  );
 }
 
 // ---------- logic solver ----------
@@ -798,7 +840,10 @@ int _gradeGrid(_Geo geo, List<int> puzzle) {
   return res.done ? res.used : res.used | _advanced;
 }
 
-List<String> _names(int used) => [for (final t in _techniques) if (used & t.$1 != 0) t.$2];
+List<String> _names(int used) => [
+  for (final t in _techniques)
+    if (used & t.$1 != 0) t.$2,
+];
 
 /// Board values to the base-36 text format.
 String encode(List<int> g) {
@@ -847,26 +892,26 @@ class Puzzle {
   });
 
   Map<String, Object?> toJson() => {
-        'size': size,
-        'box': box,
-        'level': level,
-        'givens': givens,
-        'solution': solution,
-        'clues': clues,
-        'techniques': techniques,
-        'seed': seed,
-      };
+    'size': size,
+    'box': box,
+    'level': level,
+    'givens': givens,
+    'solution': solution,
+    'clues': clues,
+    'techniques': techniques,
+    'seed': seed,
+  };
 
   factory Puzzle.fromJson(Map<String, Object?> j) => Puzzle(
-        size: j['size'] as int,
-        box: (j['box'] as List).cast<int>(),
-        level: j['level'] as int,
-        givens: j['givens'] as String,
-        solution: j['solution'] as String,
-        clues: j['clues'] as int,
-        techniques: (j['techniques'] as List).cast<String>(),
-        seed: j['seed'] as String,
-      );
+    size: j['size'] as int,
+    box: (j['box'] as List).cast<int>(),
+    level: j['level'] as int,
+    givens: j['givens'] as String,
+    solution: j['solution'] as String,
+    clues: j['clues'] as int,
+    techniques: (j['techniques'] as List).cast<String>(),
+    seed: j['seed'] as String,
+  );
 }
 
 /// A new puzzle for [size] and [level] (1–4). The same seed always gives the same puzzle.
@@ -881,14 +926,14 @@ Puzzle generate({required int size, required int level, String? seed}) {
   final tries = lv.need == 0
       ? 1
       : size == 4
-          ? 20
-          : size == 6
-              ? 2000
-              : size <= 9
-                  ? 200
-                  : size <= 16
-                      ? 20
-                      : 4;
+      ? 20
+      : size == 6
+      ? 2000
+      : size <= 9
+      ? 200
+      : size <= 16
+      ? 20
+      : 4;
   _Found? best;
   for (var t = 0; t < tries; t++) {
     final solution = _fullGrid(geo, r);

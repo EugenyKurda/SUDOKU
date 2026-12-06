@@ -28,7 +28,19 @@ void main() {
   });
 
   test('canonical ignores renamed digits', () {
-    expect(canonical(4, '1200340000000000'), canonical(4, '3400120000000000'.replaceAll('3', '9').replaceAll('1', '3').replaceAll('9', '1').replaceAll('4', '8').replaceAll('2', '4').replaceAll('8', '2')));
+    expect(
+      canonical(4, '1200340000000000'),
+      canonical(
+        4,
+        '3400120000000000'
+            .replaceAll('3', '9')
+            .replaceAll('1', '3')
+            .replaceAll('9', '1')
+            .replaceAll('4', '8')
+            .replaceAll('2', '4')
+            .replaceAll('8', '2'),
+      ),
+    );
     expect(canonical(4, '1020000000000000'), '4:1020000000000000');
     expect(canonical(4, '3040000000000000'), '4:1020000000000000');
   });
