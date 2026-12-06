@@ -1,0 +1,11 @@
+name: sudoku_engine
+description: Sudoku generator, solver and grader for boards from 4 × 4 to 26 × 26. A pure-Dart port of generator/sudoku.js.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0
