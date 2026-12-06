@@ -7,6 +7,7 @@ import '../state.dart';
 import '../ui/icons.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'heading.dart';
 import 'game_screen.dart';
 
 /// The end of a countdown game: the outlined seal, "Time's up", the figures and
@@ -38,7 +39,7 @@ class OverScreen extends ConsumerWidget {
             child: InkText(t.timeUp, InkType.headingDisplay, color: (c) => c.sumi),
           ),
           const SizedBox(height: Tokens.space2),
-          InkText('${t.newGame} · ${sizeLabel(g.size)}', InkType.uiLabel, color: (c) => c.usuzumi),
+          InkText(headingOf(g, t, ref.watch(todayProvider)).caption, InkType.uiLabel, color: (c) => c.usuzumi),
           const SizedBox(height: Tokens.space8),
           StatRow(items: [(t.limit, clockText(g.rules.limit * 60)), (t.filled, '${g.filled} / ${g.size * g.size}')]),
           const Spacer(),

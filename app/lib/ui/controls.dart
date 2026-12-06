@@ -105,7 +105,10 @@ class NumberPad extends StatelessWidget {
   final int size;
   final Set<int> done;
   final ValueChanged<int>? onInput;
-  const NumberPad({super.key, required this.size, required this.done, this.onInput});
+
+  /// A key shown pressed in: the tutorial's answer.
+  final int? active;
+  const NumberPad({super.key, required this.size, required this.done, this.onInput, this.active});
 
   @override
   Widget build(BuildContext context) {
@@ -132,6 +135,7 @@ class NumberPad extends StatelessWidget {
                   () {
                     final d = next++;
                     final isDone = done.contains(d);
+                    final on = d == active;
                     final s = symbol(d, size);
                     return Pressable(
                       onTap: isDone || onInput == null ? null : () => onInput!(d),
@@ -141,9 +145,12 @@ class NumberPad extends StatelessWidget {
                         curve: inkCurve,
                         width: keyWidth,
                         height: keyHeight,
-                        color: pressed ? c.kage : const Color(0x00000000),
+                        color: on ? c.sumi : (pressed ? c.kage : const Color(0x00000000)),
                         alignment: Alignment.center,
-                        child: Text(s, style: inkStyle(InkType.digitGiven, isDone ? c.sen : c.sumi, tabular: true)),
+                        child: Text(
+                          s,
+                          style: inkStyle(InkType.digitGiven, on ? c.onSumi : (isDone ? c.sen : c.sumi), tabular: true),
+                        ),
                       ),
                     );
                   }(),

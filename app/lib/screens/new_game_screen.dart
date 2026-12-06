@@ -51,6 +51,10 @@ class _NewGameScreenState extends ConsumerState<NewGameScreen> {
   Widget build(BuildContext context) {
     final t = Strings.of(context);
     final settings = ref.watch(settingsProvider);
+    ref.watch(gameProvider);
+    final notifier = ref.read(gameProvider.notifier);
+    final saved = notifier.savedNew;
+    final open = saved != null && saved.isPlaying ? saved : null;
 
     Widget row(String label, Widget choice) => Padding(
       padding: const EdgeInsets.only(bottom: Tokens.space4),
@@ -145,6 +149,20 @@ class _NewGameScreenState extends ConsumerState<NewGameScreen> {
             ),
           ),
           const SizedBox(height: Tokens.space4),
+          // the new game left unfinished waits here, under its own button
+          if (open != null) ...[
+            InkButton(
+              '${t.carryOn} · ${sizeLabel(open.size)} · ${clockText(open.clock)}',
+              kind: ButtonKind.quiet,
+              onTap: dealing
+                  ? null
+                  : () {
+                      notifier.open(open);
+                      Navigator.of(context).pushReplacement(fadeRoute((_) => const GameScreen()));
+                    },
+            ),
+            const SizedBox(height: Tokens.space3),
+          ],
           InkButton(
             dealing ? t.dealing : '${t.start} · ${sizeLabel(draft.size)} · ${t.levelName(draft.level)}',
             onTap: dealing ? null : _start,

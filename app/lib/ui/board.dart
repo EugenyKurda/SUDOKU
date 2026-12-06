@@ -30,6 +30,9 @@ class BoardData {
   int valueAt(int i) => givens[i] != 0 ? givens[i] : entries[i];
 }
 
+/// What the haze shows around the selected cell; the tutorial narrows it to one unit.
+enum BoardFocus { all, row, col, box }
+
 /// Outer line of the double frame sits this far outside the board.
 const double frameGap = 5;
 
@@ -44,6 +47,7 @@ class BoardView extends StatelessWidget {
 
   /// Draw the outer line of the double frame (off inside the loupe window).
   final bool doubleFrame;
+  final BoardFocus focus;
 
   const BoardView({
     super.key,
@@ -53,6 +57,7 @@ class BoardView extends StatelessWidget {
     this.hidden = false,
     this.highlight = true,
     this.doubleFrame = true,
+    this.focus = BoardFocus.all,
   });
 
   @override
@@ -73,6 +78,7 @@ class BoardView extends StatelessWidget {
         hidden: hidden,
         highlight: highlight,
         doubleFrame: doubleFrame,
+        focus: focus,
         onSelect: hidden ? null : onSelect,
       ),
     );
@@ -113,6 +119,7 @@ class BoardPainter extends CustomPainter {
   final bool hidden;
   final bool highlight;
   final bool doubleFrame;
+  final BoardFocus focus;
   final ValueChanged<int>? onSelect;
 
   BoardPainter({
@@ -124,6 +131,7 @@ class BoardPainter extends CustomPainter {
     required this.hidden,
     required this.highlight,
     required this.doubleFrame,
+    this.focus = BoardFocus.all,
     this.onSelect,
   });
 
@@ -149,7 +157,12 @@ class BoardPainter extends CustomPainter {
         Paint? p;
         if (sv != 0 && v == sv) {
           p = same;
-        } else if (r == sr || col == sc || (r ~/ br == sr ~/ br && col ~/ bc == sc ~/ bc)) {
+        } else if (switch (focus) {
+          BoardFocus.row => r == sr,
+          BoardFocus.col => col == sc,
+          BoardFocus.box => r ~/ br == sr ~/ br && col ~/ bc == sc ~/ bc,
+          BoardFocus.all => r == sr || col == sc || (r ~/ br == sr ~/ br && col ~/ bc == sc ~/ bc),
+        }) {
           p = related;
         }
         if (p != null) canvas.drawRect(Rect.fromLTWH(col * cs, r * cs, cs, cs), p);
@@ -297,6 +310,7 @@ class BoardPainter extends CustomPainter {
       old.cell != cell ||
       old.hidden != hidden ||
       old.highlight != highlight ||
+      old.focus != focus ||
       old.strings.lang != strings.lang;
 
   @override

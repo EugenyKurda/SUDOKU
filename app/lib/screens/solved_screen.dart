@@ -9,6 +9,7 @@ import '../ui/board.dart';
 import '../ui/icons.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'heading.dart';
 import 'new_game_screen.dart';
 
 /// The final screen: the solid seal, "Solved", the solved board, two figures and
@@ -40,7 +41,7 @@ class SolvedScreen extends ConsumerWidget {
             child: InkText(t.solved, InkType.headingDisplay, color: (c) => c.sumi),
           ),
           const SizedBox(height: Tokens.space2),
-          InkText('${t.newGame} · ${sizeLabel(g.size)}', InkType.uiLabel, color: (c) => c.usuzumi),
+          InkText(headingOf(g, t, ref.watch(todayProvider)).caption, InkType.uiLabel, color: (c) => c.usuzumi),
           const SizedBox(height: Tokens.space6),
           Semantics(
             label: t.solvedBoard,
